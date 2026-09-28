@@ -123,7 +123,7 @@ fn correction_preserves_custom_records_and_only_changes_verified_builtin_models(
         .iter()
         .filter(|raw| fixed.iter().find(|h| h.id == raw.id).unwrap() != *raw)
         .count();
-    assert_eq!(changed, 8);
+    assert_eq!(changed, 140); // 8 条 LMI、69 条海康及 63 条深视的校正或来源提示。
     let unknown = fixed.iter().find(|h| h.model == "Gocator 2390").unwrap();
     assert_eq!(unknown.number("wavelengthNm"), None);
     assert!(unknown.text("lightSource").is_empty());
@@ -328,4 +328,52 @@ fn reports_show_actual_and_required_counts_with_assumptions() {
     ] {
         assert!(report.contains(text), "缺少 {text}");
     }
+}
+
+#[test]
+fn sincevision_model_pages_correct_confirmed_fields_and_quarantine_conflicts() {
+    let all = catalog::built_in().unwrap();
+    let find = |model: &str| all.iter().find(|item| item.model == model).unwrap();
+    let corrected = find("SRI5340R-P");
+    assert_eq!(corrected.number("zMeasurementRangeMm"), Some(410.));
+    assert_eq!(corrected.number("profilePoints"), Some(3200.));
+    assert!(
+        corrected
+            .text("dataCorrectionSource")
+            .contains("cnsszn.com")
+    );
+
+    let range = find("SRI71600");
+    assert_eq!(range.number("zMeasurementRangeMm"), Some(1470.));
+
+    let conflict = find("SR71600");
+    for field in [
+        "referenceDistanceMm",
+        "zMeasurementRangeMm",
+        "xFovNearMm",
+        "xFovReferenceMm",
+        "xFovFarMm",
+    ] {
+        assert_eq!(conflict.number(field), None);
+    }
+    assert!(!conflict.text("specConflictNote").is_empty());
+    let mut project = project();
+    project.hardware[3] = Some(original("SR71600"));
+    project.parameters.scan_distance = Some(1600.);
+    let evaluation = engine::evaluate(&project).unwrap();
+    assert_eq!(check(&evaluation, "z_range").status, Status::Unknown);
+    assert_eq!(check(&evaluation, "scan_fov").status, Status::Unknown);
+
+    let interval = find("SR8060H");
+    assert_eq!(interval.number("profileDataIntervalUm"), None);
+    assert_eq!(interval.number("profilePoints"), Some(3200.));
+
+    let wrong_source = find("SR2140");
+    assert_eq!(wrong_source.text("source_page_model"), "SR7140");
+    assert!(wrong_source.text("source_status").contains("其他型号"));
+
+    let mut user = original("SRI5340R-P");
+    user.origin = "用户导入".into();
+    assert!(!catalog_corrections::apply(&mut user));
+    assert_eq!(user.number("zMeasurementRangeMm"), Some(7.5));
 }

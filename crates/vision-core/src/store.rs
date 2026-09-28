@@ -60,6 +60,19 @@ impl Store {
             ),
             ("builtin_mvotem_lenses_20260928", catalog::mvotem_lenses),
             ("builtin_guiguang_lenses_20260928", catalog::guiguang_lenses),
+            (
+                "builtin_verified_cameras_20260928",
+                catalog::verified_cameras,
+            ),
+            (
+                "builtin_verified_three_d_20260928",
+                catalog::verified_three_d,
+            ),
+            (
+                "builtin_hikrobot_cameras_20260928",
+                catalog::hikrobot_cameras,
+            ),
+            ("builtin_daheng_cameras_20260928", catalog::daheng_cameras),
         ] {
             let applied: bool = connection
                 .query_row(

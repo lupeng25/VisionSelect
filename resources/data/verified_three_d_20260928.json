@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "cameras": [
+    {
+      "manufacturer": "深视智能",
+      "model": "SRI9022",
+      "series": "SRI9000",
+      "technology": "线激光轮廓",
+      "status": "已发布",
+      "sourceUrl": "https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri9000/386",
+      "sourceDate": "2026-09-28",
+      "requiresExternalMotion": true,
+      "interfaces": ["100Base-TX/1000Base-T Ethernet"],
+      "lightSource": "蓝色激光",
+      "wavelengthNm": 405,
+      "laserClass": "2M",
+      "structure": "一体式 3D 线激光传感器",
+      "referenceDistanceMm": 19,
+      "zMeasurementRangeMm": 5.2,
+      "xFovNearMm": 12.1,
+      "xFovReferenceMm": 12.8,
+      "xFovFarMm": 13.4,
+      "zRepeatabilityUm": 0.1,
+      "xRepeatabilityUm": 1,
+      "zLinearityPercentOfRange": 0.03,
+      "scanRateMinHz": 620,
+      "scanRateMaxHz": 13000,
+      "accuracyCondition": "原厂公开目录值；X 轴轮廓点数与数据间隔存在官网内部冲突，暂不用于选型计算",
+      "specConflictNote": "原厂型号规格页列 3200 点、2 μm 间隔，新闻稿列 6400 点；待原厂规格书或厂家答复核定。",
+      "specConflictSource": "https://www.cnsszn.com/product-news/145",
+      "rawSpecs": {
+        "型号": "SRI9022",
+        "参考距离": "19 mm",
+        "Z轴高度": "+2.5 mm / -2.7 mm（全范围 5.2 mm）",
+        "X轴宽度-近端": "12.1 mm",
+        "X轴宽度-参考": "12.8 mm",
+        "X轴宽度-远端": "13.4 mm",
+        "光源波长": "405 nm",
+        "Z轴重复精度": "0.1 μm",
+        "X轴重复精度": "1 μm",
+        "Z轴线性度": "±0.03% F.S.",
+        "X轴轮廓点数": "官网规格页 3200；新闻稿 6400（冲突）",
+        "X轴数据间隔": "官网规格页 2 μm；与 12.8 mm / 3200 点关系不一致",
+        "扫描速度": "620–13000 Hz"
+      }
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+"model","manufacturer","resolution_x","resolution_y","pixel_size_um","sensor_format","color_mode","shutter_type","max_fps","interface","bandwidth_mbps","bit_depth","dynamic_range_db","lens_mount","pixel_format","sensor_model","catalog_max_frame_rate","catalog_data_interface","catalog_mount","status","source_url","source_date","notes"
+"MV-CH1050-10YM-M58S-NL","Hikrobot","10240","10240","2.74","39.7 mm diagonal","Mono","Global","45","CoaXPress","","","","M58","Mono 8/10/12","Sony® BSI","45 fps @ 10240 × 10240 Mono 8","CoaXPress with Micro-BNC interface","M58*0.75, flange back length 11.48 mm","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8406","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH120-10GC V5","Hikrobot","4096","3000","3.45","1.1""","Color","Global","9.9","GigE","","","","C","Mono 8,
+Bayer RG 8/10/10Packed/12/12Packed,
+YUV422Packed, YUV422_YUYV_Packed,
+RGB 8, BGR 8","Sony® IMX304","9.9 fps @ 4096 × 3000 Bayer RG 8","Gigabit Ethernet (1000 Mbit/s), compatible with Fast Ethernet (100 Mbit/s)","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8359","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH120-10GM V5","Hikrobot","4096","3000","3.45","1.1""","Mono","Global","9.9","GigE","","","","C","Mono 8/10/10Packed/12/12Packed","Sony® IMX304","9.9 fps @ 4096 × 3000 Mono 8","Gigabit Ethernet (1000 Mbit/s), compatible with Fast Ethernet (100 Mbit/s)","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8358","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH120-10UC V5","Hikrobot","4096","3000","3.45","1.1”","Color","Global","30","USB3","","","","C","Mono 8
+Bayer RG 8/10/10Packed/12/12Packed,
+YUV422Packed, YUV422_YUYV_Packed,
+RGB 8, BGR 8","Sony® IMX304","30 fps @ 4096 × 3000 Bayer RG 8","USB 3.0, compatible with USB 2.0","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8361","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH120-10UM V5","Hikrobot","4096","3000","3.45","1.1”","Mono","Global","30","USB3","","","","C","Mono 8/10/10Packed/12/12Packed","Sony® IMX304","30 fps @ 4096 × 3000 Mono 8","USB 3.0, compatible with USB 2.0","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8360","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH120-60NC","Hikrobot","4096","3072","3.45","1.1""","Color","Global","24","5GigE","","","","C","Mono 8/10/12
+Bayer GB 8/10/10Packed/12/12Packed, YUV422Packed, YUV422_YUYV_Packed, RGB 8, BGR 8","Stacked BSI","24 fps @ 4096 × 3072 Bayer GB 8","2.5 Gigabit Ethernet (2500 Mbit/s), compatible with Gigabit Ethernet (1000 Mbit/s)","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8267","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH120-60NM","Hikrobot","4096","3072","3.45","1.1""","Mono","Global","24","5GigE","","","","C","Mono 8/10/10Packed/12/12Packed","Stacked BSI","24 fps @ 4096 × 3072 Mono 8","2.5 Gigabit Ethernet (2500 Mbit/s), compatible with Gigabit Ethernet (1000 Mbit/s)","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8268","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH120-90GC V5","Hikrobot","4096","3072","3.4","1.1""","Color","Global","9.7","GigE","","","","C","Mono 8
+Bayer GB 8/10/10Packed/12/12Packed
+YUV422Packed, YUV422_YUYV_Packed
+RGB 8, BGR 8","Gpixel GMAX3412","9.7 fps @ 4096 × 3072 Bayer GB 8","Gigabit Ethernet (1000 Mbit/s), compatible with Fast Ethernet (100 Mbit/s)","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8402","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH120-90GM V5","Hikrobot","4096","3072","3.4","1.1""","Mono","Global","9.7","GigE","","","","C","Mono 8/10/10Packed/12/12Packed","Gpixel GMAX3412","9.7 fps @ 4096 × 3072 Mono 8","Gigabit Ethernet (1000 Mbit/s), compatible with Fast Ethernet (100 Mbit/s)","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8401","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH120-90UC V5","Hikrobot","4096","3072","3.4","1.1""","Color","Global","30","USB3","","","","C","Mono 8
+Bayer GB 8/10/10Packed/12/12Packed
+YUV422Packed, YUV422_YUYV_Packed
+RGB 8, BGR 8","Gpixel GMAX3412","30 fps @ 4096 × 3072 Bayer GB 8","USB 3.0, compatible with USB 2.0","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8404","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH120-90UM V5","Hikrobot","4096","3072","3.4","1.1""","Mono","Global","30","USB3","","","","C","Mono 8/10/10Packed/12/12Packed","Gpixel GMAX3412","30 fps @ 4096 × 3072 Mono 8","USB 3.0, compatible with USB 2.0","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8403","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH1520-90GM-M72-NN","Hikrobot","16320","9200","3.2","53.0 mm × 29.4 mm","Mono","Global","0.8","GigE","","","","M72","Mono 8/10/10Packed/12/12Packed
+Mono 8 (JPEG)","Gpixel GMAX32152","0.8 fps @ 16320 × 9200 Mono 8 (non-compressed mode)
+5 fps @ 16320 × 9200 Mono 8 (compressed mode in JPEG)","Gigabit Ethernet (1000 Mbit/s), compatible with Fast Ethernet (100 Mbit/s)","M72*0.75, flange back length 19.55 mm","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8258","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH1520-90YM-M72-TF","Hikrobot","16544","9200","3.2","53 mm × 29.4 mm","Mono","Global","16.3","CoaXPress","","","","M72","Mono 8/10/12","Gpixel GMAX32152","16.3 fps @ 16544 × 9200 Mono 8","CoaXPress with Micro-BNC interface","M72*0.75, flange back length 19.55 mm","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8273","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH250-90TC-C-NF V2","Hikrobot","5120","5120","2.5","1.1""","Color","Global","41.6","10GigE","","","","C","Mono 8/10/12
+Bayer BG 8/10/10Packed/12/12Packed
+YUV422Packed, YUV422_YUYV_Packed
+RGB 8, BGR 8","Gpixel GMAX0505","41.6 fps @ 5120 × 5120 Bayer BG 8","10 Gigabit Ethernet (10000 Mbit/s), compatible with Gigabit Ethernet (1000 Mbit/s)","C-mount
+M58*0.75, flange back length 11.48 mm","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8294","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH250-90TC-M58S-NF V2","Hikrobot","5120","5120","2.5","1.1""","Color","Global","41.6","10GigE","","","","C","Mono 8/10/12
+Bayer BG 8/10/10Packed/12/12Packed
+YUV422Packed, YUV422_YUYV_Packed
+RGB 8, BGR 8","Gpixel GMAX0505","41.6 fps @ 5120 × 5120 Bayer BG 8","10 Gigabit Ethernet (10000 Mbit/s), compatible with Gigabit Ethernet (1000 Mbit/s)","C-mount
+M58*0.75, flange back length 11.48 mm","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8293","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH250-90TM-C-NF V2","Hikrobot","5120","5120","2.5","1.1""","Mono","Global","41.6","10GigE","","","","C","Mono 8/10/10Packed/12/12Packed","Gpixel GMAX0505","41.6 fps @ 5120 × 5120 Mono 8","10 Gigabit Ethernet (10000 Mbit/s), compatible with Gigabit Ethernet (1000 Mbit/s)","C-mount
+M58*0.75, flange back length 11.48 mm","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8295","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH250-90TM-M58S-NF V2","Hikrobot","5120","5120","2.5","1.1""","Mono","Global","41.6","10GigE","","","","C","Mono 8/10/10Packed/12/12Packed","Gpixel GMAX0505","41.6 fps @ 5120 × 5120 Mono 8","10 Gigabit Ethernet (10000 Mbit/s), compatible with Gigabit Ethernet (1000 Mbit/s)","C-mount
+M58*0.75, flange back length 11.48 mm","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8292","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH250-90Y1C-NH","Hikrobot","5120","5120","2.5","1.1""","Color","Global","41.3","CoaXPress","","","","C","Bayer BG 8/10/12","Gpixel GMAX0505","41.3 fps @ 5120 × 5120 Bayer BG 8","CoaXPress with Micro-BNC interface","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8262","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH250-90Y1C-NN","Hikrobot","5120","5120","2.5","1.1""","Color","Global","41.3","CoaXPress","","","","C","Bayer BG 8/10/12","Gpixel GMAX0505","41.3 fps @ 5120 × 5120 Bayer BG 8","CoaXPress with Micro-BNC interface","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8265","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH250-90Y1M-NH","Hikrobot","5120","5120","2.5","1.1""","Mono","Global","41.3","CoaXPress","","","","C","Mono 8/10/12","Gpixel GMAX0505","41.3 fps @ 5120 × 5120 Mono 8","CoaXPress with Micro-BNC interface","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8264","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH250-90Y1M-NN","Hikrobot","5120","5120","2.5","1.1""","Mono","Global","41.3","CoaXPress","","","","C","Mono 8/10/12","Gpixel GMAX0505","41.3 fps @ 5120 × 5120 Mono 8","CoaXPress with Micro-BNC interface","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8263","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CH250-92TC-C-NF  V2","Hikrobot","5120","5120","2.5","1.1""","Color","Global","41.5","10GigE","","","","C","Bayer BG 8/10/10Packed/12/12Packed","Gpixel GMAX0505","41.5 fps @ 5120 × 5120 Bayer BG 8","10 Gigabit Ethernet (10000 Mbit/s), compatible with Gigabit Ethernet (1000 Mbit/s)","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8143","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CS020-60GC V5","Hikrobot","1624","1240","3.45","1/2.53""","Color","Global","60.3","GigE","","","","C","Mono 8/10/10Packed/12/12Packed","Stacked BSI","60.3 fps @ 1624 × 1240 Bayer GB 8","Gigabit Ethernet (1000 Mbit/s), compatible with Fast Ethernet (100 Mbit/s)","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8270","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CS020-60GM V5","Hikrobot","1624","1240","3.45","1/2.53""","Mono","Global","60.3","GigE","","","","C","Mono 8,
+Bayer GB 8/10/10Packed/12/12Packed,
+YUV422_YUYV_Packed, YUV422Packed
+RGB 8, BGR 8","Stacked BSI","60.3 fps @ 1624 × 1240 Mono 8","Gigabit Ethernet (1000 Mbit/s), compatible with Fast Ethernet (100 Mbit/s)","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8269","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CS020-60UC V5","Hikrobot","1624","1240","3.45","1/2.53""","Color","Global","180","USB3","","","","C","Mono 8,
+Bayer GB 8/10/10Packed/12/12Packed,
+YUV422_YUYV_Packed, YUV422Packed
+RGB 8, BGR 8","Stacked BSI","180 fps @ 1624 × 1240 Bayer GB 8","USB3.0, compatible with USB2.0","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8272","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CS020-60UM V5","Hikrobot","1624","1240","3.45","1/2.53""","Mono","Global","180","USB3","","","","C","Mono 8/10/10Packed/12/12Packed","Stacked BSI","180 fps @ 1624 × 1240 Mono 8","USB3.0, compatible with USB2.0","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8271","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CS050-10GC V5","Hikrobot","2448","2048","3.45","2/3""","Color","Global","24.2","GigE","","","","C","Mono 8
+Bayer RG 8/10/10Packed/12/12Packed
+YUV422Packed, YUV422_YUYV_Packed
+RGB 8, BGR 8","Sony® IMX264","24.2 fps @ 2448 × 2048 Bayer RG 8","Gigabit Ethernet (1000 Mbit/s), compatible with Fast Ethernet (100 Mbit/s)","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8331","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CS050-10GM V5","Hikrobot","2448","2048","3.45","2/3""","Mono","Global","24.2","GigE","","","","C","Mono 8/10/10Packed/12/12Packed","Sony® IMX264","24.2 fps @ 2448 × 2048 Mono 8","Gigabit Ethernet (1000 Mbit/s), compatible with Fast Ethernet (100 Mbit/s)","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8330","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CS050-10UC V5","Hikrobot","2448","2048","3.45","2/3""","Color","Global","74","USB3","","","","C","Mono 8
+Bayer RG 8/10/10Packed/12/12Packed
+YUV422Packed, YUV422_YUYV_Packed
+RGB 8, BGR 8","Sony® IMX264","74 fps @ 2448 × 2048 Bayer RG 8","USB3.0, compatible with USB2.0","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8333","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CS050-10UM V5","Hikrobot","2448","2048","3.45","2/3""","Mono","Global","74","USB3","","","","C","Mono 8/10/10Packed/12/12Packed","Sony® IMX264","74 fps @ 2448 × 2048 Mono 8","USB3.0, compatible with USB2.0","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8332","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CS120-60GC V5","Hikrobot","4096","3024","2.0","1/1.56""","Color","Rolling","9.9","GigE","","","","C","Mono 8
+Bayer BG 8/10/10Packed/12/12Packed,
+YUV422_8/YUV422_8_YUYV,
+RGB 8, BGR 8","Stacked BSI","9.9 fps @ 4096 × 3024 Bayer BG 8","Gigabit Ethernet (1000 Mbit/s), compatible with Fast Ethernet (100 Mbit/s)","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8397","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CS120-60GM V5","Hikrobot","4096","3024","2.0","1/1.56""","Mono","Rolling","9.9","GigE","","","","C","Mono 8/10/10Packed/12/12Packed","Stacked BSI","9.9 fps @ 4096 × 3024 Mono 8","Gigabit Ethernet (1000 Mbit/s), compatible with Fast Ethernet (100 Mbit/s)","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8398","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CS120-60UC V5","Hikrobot","4096","3024","2.0","1/1.56""","Color","Rolling","26.8","USB3","","","","C","Mono 8
+Bayer BG 8/10/10Packed/12/12Packed
+YUV422Packed, YUV422_YUYV_Packed
+RGB 8, BGR 8","Stacked BSI","26.8 fps @ 4096 × 3024 Bayer BG 8","USB3.0, compatible with USB2.0","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8399","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CS120-60UM V5","Hikrobot","4096","3024","2.0","1/1.56""","Mono","Rolling","26.8","USB3","","","","C","Mono 8/10/10Packed/12/12Packed","Stacked BSI","26.8 fps @ 4096 × 3024 Mono 8","USB3.0, compatible with USB2.0","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8400","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CT3CA0050/G/C/NN","Hikrobot","2448","2048","3.45","2/3""","Color","Global","80","XoCLink","","","","C","Mono 8
+Bayer GR 8/10/12
+RGB 8, BGR 8","Stacked BSI","80 fps @ 2448 × 2048 Bayer GR 8","XoCLink","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8275","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CT3CA0120/G/C/NN","Hikrobot","4096","3000","3.45","1.1""","Color","Global","36.6","XoCLink","","","","C","Mono 8
+Bayer GB 8/10/12
+RGB 8, BGR 8","Stacked BSI","36.6 fps @ 4096 × 3000 Bayer GB 8","XoCLink","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8327","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CT3CA0200/R/C/NN","Hikrobot","5472","3648","2.4","1""","Color","Rolling","22","XoCLink","","","","C","Mono 8
+Bayer GB 8/10/12","Sony IMX183","22 fps @ 5472 × 3648 Bayer GB 8","XoCLink","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8329","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CT3MA0050/G/C/NN","Hikrobot","2448","2048","3.45","2/3""","Mono","Global","80","XoCLink","","","","C","Mono 8/10/12","Stacked BSI","80 fps @ 2448 × 2048 Mono 8","XoCLink","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8274","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CT3MA0120/G/C/NN","Hikrobot","4096","3000","3.45","1.1""","Mono","Global","36.6","XoCLink","","","","C","Mono 8/10/12","Stacked BSI","36.6 fps @ 4096 × 3000 Mono 8","XoCLink","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8326","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"
+"MV-CT3MA0200/R/C/NN","Hikrobot","5472","3648","2.4","1""","Mono","Rolling","22","XoCLink","","","","C","Mono 8/10/12","Sony IMX183","22 fps @ 5472 × 3648 Mono 8","XoCLink","C-mount","在售（原厂目录）","https://www.hikrobotics.com/en/machinevision/productdetail/?id=8328","2026-09-28","海康机器人官网逐型号规格；未公布或未确定口径的字段保留为空"

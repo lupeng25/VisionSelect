@@ -2,31 +2,33 @@ use serde_json::json;
 use vision_core::{catalog, catalog_corrections, model::Kind, store::Store};
 
 #[test]
-fn daheng_legacy_db_values_are_not_exposed_as_verified_dynamic_range() {
+fn daheng_db_fields_follow_verified_model_pages_and_keep_unverified_values_out_of_checks() {
     let items = catalog::built_in().unwrap();
     let daheng: Vec<_> = items
         .iter()
         .filter(|item| item.kind == Kind::Camera && item.manufacturer == "Daheng Imaging")
         .collect();
-    assert_eq!(daheng.len(), 436);
-    assert!(
-        daheng
-            .iter()
-            .all(|item| item.number("dynamic_range_db").is_none())
-    );
+    assert_eq!(daheng.len(), 554);
     assert_eq!(
         daheng
             .iter()
             .filter(|item| item.number("signal_noise_ratio_db").is_some())
             .count(),
-        5
+        231
+    );
+    assert_eq!(
+        daheng
+            .iter()
+            .filter(|item| item.number("dynamic_range_db").is_some())
+            .count(),
+        2
     );
     assert_eq!(
         daheng
             .iter()
             .filter(|item| item.number("unverifiedLegacyDb").is_some())
             .count(),
-        430
+        203
     );
     for (model, snr) in [
         ("MER3-515-131X2M", 39.8),
@@ -47,6 +49,24 @@ fn daheng_legacy_db_values_are_not_exposed_as_verified_dynamic_range() {
             .text("signal_noise_ratio_condition")
             .contains("Mono10")
     );
+    for (model, official) in [
+        ("MER2-134-90GC-P", 40.09),
+        ("MER2-1070-10GM-P", 36.12),
+        ("MER2-060-642U3M-L", 40.53),
+        ("ME2P-1230-30U3C-HS", 40.27),
+        ("ME2P-1230-30U3M-HS", 40.38),
+        ("VE2S-501-23GM-P", 40.55),
+    ] {
+        let item = daheng.iter().find(|item| item.model == model).unwrap();
+        assert_eq!(item.number("signal_noise_ratio_db"), Some(official));
+        assert_eq!(item.number("dynamic_range_db"), None);
+    }
+    for (model, official) in [("ME2S-1260-9GM-P", 39.83), ("ME2S-1260-9GC-P", 40.09)] {
+        let item = daheng.iter().find(|item| item.model == model).unwrap();
+        assert_eq!(item.number("dynamic_range_db"), Some(official));
+        assert_eq!(item.number("signal_noise_ratio_db"), None);
+        assert!(item.text("dataCorrectionSource").starts_with("https://"));
+    }
     // 其他厂商的真实动态范围不受大恒批次的修正影响。
     let coe = items
         .iter()
@@ -67,8 +87,29 @@ fn daheng_legacy_db_values_are_not_exposed_as_verified_dynamic_range() {
         "dynamic_range_source".into(),
         json!("https://example.com/更新后的原厂规格"),
     );
-    assert!(!catalog_corrections::apply(&mut verified_later));
+    assert!(catalog_corrections::apply(&mut verified_later));
     assert_eq!(verified_later.number("dynamic_range_db"), Some(39.8));
+    assert!(verified_later.text("dataCorrection").is_empty());
+    assert!(!verified_later.text("source_status").is_empty());
+}
+
+#[test]
+fn disputed_light_wavelengths_are_preserved_as_history_but_not_used_as_single_values() {
+    let all = catalog::built_in().unwrap();
+    for model in [
+        "CST-2LPG300-W-TS",
+        "CST-2SBS8228-W/B",
+        "CST-2SBS10238-W/B",
+        "CST-CULPG450-IR850",
+    ] {
+        let item = all.iter().find(|item| item.model == model).unwrap();
+        assert_eq!(item.number("wavelength_nm"), None);
+        assert_eq!(
+            item.number("unverifiedCatalogWavelengthNm"),
+            Some(if model.ends_with("IR850") { 630. } else { 475. })
+        );
+        assert!(!item.text("wavelength_status").is_empty());
+    }
 }
 
 #[test]

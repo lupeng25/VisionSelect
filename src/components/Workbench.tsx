@@ -25,7 +25,13 @@ import {
   type Parameters,
   type Project,
 } from "../types";
-import { fields, format, summary, type Field } from "../format";
+import {
+  displayManufacturer,
+  fields,
+  format,
+  summary,
+  type Field,
+} from "../format";
 import { hardwareIcons } from "./HardwareLibrary";
 import { InstallationView } from "./InstallationView";
 
@@ -398,7 +404,9 @@ export function Workbench({
                       </header>
                       {h ? (
                         <>
-                          <p className="manufacturer">{h.manufacturer}</p>
+                          <p className="manufacturer">
+                            {displayManufacturer(h.manufacturer)}
+                          </p>
                           <strong className="hardware-model" title={h.model}>
                             {h.model}
                           </strong>

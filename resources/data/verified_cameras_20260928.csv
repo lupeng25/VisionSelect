@@ -1,0 +1,4 @@
+model,manufacturer,resolution_x,resolution_y,pixel_size_um,sensor_format,color_mode,shutter_type,max_fps,interface,bandwidth_mbps,bit_depth,dynamic_range_db,signal_noise_ratio_db,lens_mount,status,source_url,catalog_list_url,source_date,notes
+MER3-533-170X2M-SWIR F02,Daheng Imaging,2592,2056,3.45,"1/1.4""",Mono,Global,170.71,CoaXPress,,12,,46.328,C,,https://en.daheng-imaging.com/show-975-3327-1.html,,2026-09-28,原厂规格书 V26.06.25；SWIR；12 bit 为官网支持的最高像素位深；未填无依据的整机带宽
+OPT-CC1-C250-GG3-00,OPT,5120,5120,2.5,,,,,GigE,,,,,,,https://en.optmv.com/content/details88_51247.html,https://en.optmv.com/product/Lens_selection.html,2026-09-28,分辨率和像元来自原厂镜头选型表；接口来自原厂型号页；帧率和快门等未公开字段留空
+COE-013-M-USB-040-IR-C,COE,1280,1024,4.8,"1/2""",Mono,Global,201,USB3,,,53,40,C,在售状态待核,https://www.opto-e.com/en/products/coe-u-series/COE-013-M-USB-040-IR-C,,2026-09-28,厂家为 Opto Engineering；COE-U 系列部分型号有停产提示；本型号在售状态待逐型号确认

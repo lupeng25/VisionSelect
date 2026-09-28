@@ -13,6 +13,12 @@ export const spec = (h: Hardware | null | undefined, key: string) => {
       ? value.join(" / ")
       : String(value);
 };
+export const displayManufacturer = (manufacturer: string) => {
+  if (manufacturer === "Hikrobot" || manufacturer === "海康机器人")
+    return "海康机器人（Hikrobot）";
+  if (manufacturer === "COE") return "Opto Engineering（COE）";
+  return manufacturer;
+};
 export const lensTypeDisplay: Record<string, string> = {
   BiTelecentric: "双远心镜头",
   ObjectTelecentric: "物方远心镜头",
@@ -247,6 +253,12 @@ export const specificationLabels: Record<string, string> = {
   sensor_format: "传感器规格",
   color_mode: "色彩模式",
   pixel_format: "传输像素格式",
+  sensor_model: "传感器型号",
+  catalog_max_frame_rate: "原厂帧率条件",
+  catalog_data_interface: "原厂接口描述",
+  catalog_sensor: "原厂传感器描述",
+  catalog_spectrum: "原厂光谱描述",
+  catalog_pixel_bit_depth: "原厂支持位深",
   shutter_type: "快门类型",
   max_fps: "标称帧率 / fps",
   interface: "数据接口",
@@ -284,12 +296,15 @@ export const specificationLabels: Record<string, string> = {
   control_interface: "控制接口",
   source_category: "原厂产品分类",
   catalog_list_url: "原厂目录页",
+  catalog_list_checked_at: "目录核对日期",
   source_content_ids: "原厂资料编号",
   drawing_2d_url: "原厂 2D 图纸",
   drawing_3d_url: "原厂 3D 图纸",
   light_type: "光源类型",
   color: "颜色",
   wavelength_nm: "波长 / nm",
+  wavelength_status: "波长说明",
+  unverifiedCatalogWavelengthNm: "历史目录波长（待核）/ nm",
   mode: "照明模式",
   active_width_mm: "发光面宽 / mm",
   active_height_mm: "发光面高 / mm",
@@ -329,6 +344,12 @@ export const specificationLabels: Record<string, string> = {
   sourceDate: "来源日期",
   source_url: "来源链接",
   source_date: "来源日期",
+  source_content_id: "原厂资料编号",
+  official_product_id: "原厂产品编号",
+  source_status: "资料核实状态",
+  source_page_model: "来源页面实际型号",
+  specConflictNote: "规格冲突说明",
+  specConflictSource: "规格冲突依据",
   notes: "备注",
   ipRating: "防护等级",
   lightSource: "光源",

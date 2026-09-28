@@ -97,6 +97,9 @@ pub fn built_in() -> Result<Vec<Hardware>> {
         include_str!("../../../resources/data/cameras.csv"),
         "内置资料",
     )?;
+    items.extend(verified_cameras()?);
+    items.extend(hikrobot_cameras()?);
+    items.extend(daheng_cameras()?);
     items.extend(parse_csv(
         Kind::Lens,
         include_str!("../../../resources/data/lenses.csv"),
@@ -114,10 +117,42 @@ pub fn built_in() -> Result<Vec<Hardware>> {
         include_str!("../../../resources/data/three_d_cameras.json"),
         "内置资料",
     )?);
+    items.extend(verified_three_d()?);
     for item in &mut items {
         crate::catalog_corrections::apply(item);
     }
     Ok(items)
+}
+
+pub fn verified_cameras() -> Result<Vec<Hardware>> {
+    parse_csv(
+        Kind::Camera,
+        include_str!("../../../resources/data/verified_cameras_20260928.csv"),
+        "内置资料",
+    )
+}
+
+pub fn hikrobot_cameras() -> Result<Vec<Hardware>> {
+    parse_csv(
+        Kind::Camera,
+        include_str!("../../../resources/data/hikrobot_cameras_20260928.csv"),
+        "内置资料",
+    )
+}
+
+pub fn daheng_cameras() -> Result<Vec<Hardware>> {
+    parse_csv(
+        Kind::Camera,
+        include_str!("../../../resources/data/daheng_cameras_20260928.csv"),
+        "内置资料",
+    )
+}
+
+pub fn verified_three_d() -> Result<Vec<Hardware>> {
+    parse_three_d(
+        include_str!("../../../resources/data/verified_three_d_20260928.json"),
+        "内置资料",
+    )
 }
 pub fn canrill_lenses() -> Result<Vec<Hardware>> {
     parse_csv(

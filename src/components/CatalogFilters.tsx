@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { Check, SlidersHorizontal, X } from "lucide-react";
-import { format } from "../format";
+import { displayManufacturer, format } from "../format";
 import type { CatalogFilterDefinition } from "../types";
 
 export interface CatalogFilterDraft {
@@ -282,7 +282,7 @@ export function CatalogFilters({
                 aria-label="移除厂家筛选"
                 onClick={() => onChange({ manufacturer: "" })}
               >
-                <span>{draft.manufacturer}</span>
+                <span>{displayManufacturer(draft.manufacturer)}</span>
                 <X size={12} />
               </button>
             )}

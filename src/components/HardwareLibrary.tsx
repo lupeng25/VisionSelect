@@ -33,6 +33,7 @@ import {
 } from "../types";
 import {
   format,
+  displayManufacturer,
   lensTypeDisplay,
   spec,
   specificationLabels,
@@ -378,7 +379,9 @@ export function HardwareLibrary({
         >
           <option value="">全部厂家</option>
           {metadata[kind]?.brands.map((b) => (
-            <option key={b}>{b}</option>
+            <option key={b} value={b}>
+              {displayManufacturer(b)}
+            </option>
           ))}
         </select>
         <button
@@ -453,7 +456,7 @@ export function HardwareLibrary({
                           onClick={() => setSelected(item)}
                         >
                           <strong>{item.model}</strong>
-                          <span>{item.manufacturer}</span>
+                          <span>{displayManufacturer(item.manufacturer)}</span>
                         </button>
                       </td>
                       <td>{summary(item)}</td>
@@ -552,7 +555,7 @@ export function HardwareLibrary({
                     {titles[selected.kind]} / {selected.origin}
                   </span>
                   <h3>{selected.model}</h3>
-                  <p>{selected.manufacturer}</p>
+                  <p>{displayManufacturer(selected.manufacturer)}</p>
                 </div>
                 <dl className="specification-list" aria-label="设备详细规格">
                   {Object.entries(specificationLabels)
