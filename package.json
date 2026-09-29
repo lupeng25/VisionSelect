@@ -4,16 +4,19 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "dev": "vite",
     "dev:api": "cargo run -p vision-server",
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "tauri": "tauri",
     "desktop": "tauri dev",
     "desktop:build": "tauri build",
+    "android:init": "pwsh -NoProfile -File tools/android.ps1 -Action init",
+    "android": "pwsh -NoProfile -File tools/android.ps1 -Action dev",
+    "android:build": "pwsh -NoProfile -File tools/android.ps1 -Action build",
     "test:e2e": "playwright test",
-    "format": "prettier --write src tests/e2e *.ts *.json .github/workflows/windows.yml",
-    "format:check": "prettier --check src tests/e2e *.ts *.json .github/workflows/windows.yml"
+    "format": "prettier --write src tests/e2e *.ts *.json .github/workflows/*.yml",
+    "format:check": "prettier --check src tests/e2e *.ts *.json .github/workflows/*.yml"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.0",
@@ -26,6 +29,7 @@
     "@axe-core/playwright": "^4.13.0",
     "@playwright/test": "^1.58.0",
     "@tauri-apps/cli": "^2.11.5",
+    "@types/node": "^26.6.3",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^6.1.1",

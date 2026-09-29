@@ -378,7 +378,8 @@ impl Store {
                 let bytes = base64::engine::general_purpose::STANDARD
                     .decode(content)
                     .map_err(|_| "数据库内容编码无效")?;
-                catalog::parse_legacy_database(&bytes)?
+                // 安卓应用无法写入系统临时目录，暂存文件必须位于自己的数据目录。
+                catalog::parse_legacy_database_in(&bytes, &self.directory)?
             }
             _ => return Err("不支持的硬件文件格式".into()),
         };

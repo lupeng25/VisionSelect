@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { FileSpreadsheet, Upload, Download, LoaderCircle } from "lucide-react";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { FileSpreadsheet, Upload, LoaderCircle } from "lucide-react";
+import { invoke } from "@tauri-apps/api/core";
+import { isAndroidApp, isDesktopApp } from "../platform";
 import { request, errorText } from "../api";
 import { kinds, titles, type Kind } from "../types";
 import { Modal } from "./Modal";
+import { TemplateDownload } from "./TemplateDownload";
 
 export function HardwareImportEntry({
   kind: initialKind,
@@ -54,7 +56,7 @@ export function HardwareImportEntry({
     };
   }, [kind]);
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!isDesktopApp()) return;
     let disposed = false;
     let inFlight = false;
     let release: (() => void) | undefined;
@@ -107,18 +109,6 @@ export function HardwareImportEntry({
       release?.();
     };
   }, [kind]);
-  function template() {
-    const blob = new Blob(
-      ["\ufeff" + fields.map((f) => f.key).join(",") + "\r\n"],
-      { type: "text/csv;charset=utf-8" },
-    );
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = titles[kind] + "导入模板.csv";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
   return (
     <Modal
       title="导入硬件"
@@ -174,7 +164,13 @@ export function HardwareImportEntry({
           <span className="import-entry-icon">
             <FileSpreadsheet size={32} />
           </span>
-          <h3>{reading ? "正在读取文件…" : "拖入硬件参数文件"}</h3>
+          <h3>
+            {reading
+              ? "正在读取文件…"
+              : isAndroidApp()
+                ? "导入硬件参数文件"
+                : "拖入硬件参数文件"}
+          </h3>
           <p>Excel / CSV 参数表，可选择工作表、对应中文字段。</p>
           <button
             className="primary"
@@ -210,14 +206,12 @@ export function HardwareImportEntry({
             <strong>还没有参数表？</strong>
             <p>下载{titles[kind]} CSV 表头模板，再用 Excel 填写。</p>
           </div>
-          <button
-            className="secondary small"
-            disabled={loading || !fields.length}
-            onClick={template}
-          >
-            <Download size={14} />
-            {loading ? "加载模板…" : "下载模板"}
-          </button>
+          <TemplateDownload
+            kind={kind}
+            fields={fields}
+            disabled={loading || reading}
+            label={loading ? "加载模板…" : "下载模板"}
+          />
         </div>
         <p className="import-entry-note">
           下一步会展示字段对应、错误行及参数变化，确认后才写入；导入前自动备份。

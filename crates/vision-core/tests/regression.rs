@@ -458,7 +458,13 @@ fn legacy_sqlite_is_read_without_changing_source() {
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].number("resolution_x"), Some(2048.));
     assert_eq!(std::fs::read(&path).unwrap(), before);
+    let private_directory = dir.path().join("应用私有目录");
+    std::fs::create_dir(&private_directory).unwrap();
+    let imported = catalog::parse_legacy_database_in(&before, &private_directory).unwrap();
+    assert_eq!(imported[0].number("resolution_x"), Some(2048.));
+    assert_eq!(std::fs::read_dir(&private_directory).unwrap().count(), 0);
     assert!(catalog::parse_legacy_database(b"not sqlite").is_err());
+    assert!(catalog::parse_legacy_database_in(&before, &dir.path().join("不存在")).is_err());
 }
 #[test]
 fn future_database_version_is_not_downgraded() {

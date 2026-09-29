@@ -1911,6 +1911,11 @@ select {
   font-size: 13px;
   line-height: 1.8;
   max-width: 560px;
+  overflow-wrap: anywhere;
+}
+.boot-screen .boot-hint {
+  color: var(--muted);
+  max-width: 320px;
 }
 @media (min-width: 1600px) {
   .workspace-grid {
@@ -3199,4 +3204,29 @@ select {
   .import-drop-zone {
     padding-block: 16px;
   }
+}
+
+/* 模板保存结果在两个入口均占独立整行，长路径可换行。 */
+.import-entry-template,
+.import-section-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.template-download {
+  display: contents;
+}
+.template-feedback {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: var(--success-soft);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.template-feedback.error {
+  background: var(--danger-soft);
+  color: var(--danger);
 }

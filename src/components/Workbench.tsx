@@ -294,6 +294,7 @@ export function Workbench({
 }) {
   const [parameterTab, setParameterTab] = useState("target");
   const [issuesOnly, setIssuesOnly] = useState(true);
+  const [mobileSection, setMobileSection] = useState("equipment");
   const p = project.parameters;
   const parameter = (
     key: keyof Parameters,
@@ -330,7 +331,7 @@ export function Workbench({
     (h, i) => h && (project.mode === "imaging" ? i < 3 : i === 3),
   ).length;
   return (
-    <div className="workbench">
+    <div className="workbench" data-mobile-section={mobileSection}>
       <div className="workspace-intro">
         <div>
           <span className="eyebrow">ENGINEERING WORKSPACE</span>
@@ -357,6 +358,33 @@ export function Workbench({
           </button>
         </div>
       </div>
+      <nav className="mobile-workspace-nav" aria-label="工作台视图">
+        {[
+          ["equipment", "设备"],
+          ["parameters", "参数"],
+          ["scene", "图示"],
+          ["inspection", "校核"],
+        ].map(([key, title]) => (
+          <button
+            key={key}
+            aria-pressed={mobileSection === key}
+            onClick={(event) => {
+              setMobileSection(key);
+              event.currentTarget.closest(".workbench")?.scrollTo({ top: 0 });
+            }}
+          >
+            {title}
+            {key === "inspection" && !!evaluation?.failed && (
+              <span>{evaluation.failed}</span>
+            )}
+          </button>
+        ))}
+      </nav>
+      {validation && (
+        <p className="mobile-validation" role="alert">
+          {validation}
+        </p>
+      )}
       <div className="workspace-grid">
         <section className="equipment-column">
           <div className="section-label">

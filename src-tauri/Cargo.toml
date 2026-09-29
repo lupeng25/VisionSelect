@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
+[lib]
+name = "visionselect_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -12,5 +16,6 @@ tauri = { version = "2", features = [] }
 vision-core = { path = "../crates/vision-core" }
 serde_json.workspace = true
 tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
 tempfile.workspace = true
 base64 = "0.22"

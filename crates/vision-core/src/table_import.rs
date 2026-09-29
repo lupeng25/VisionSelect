@@ -250,7 +250,9 @@ pub fn inspect(payload: &Value) -> Result<Value> {
     )
 }
 
-pub fn parse(payload: &Value) -> Result<(Vec<(usize, Hardware)>, Vec<Value>)> {
+type ParsedHardwareRows = (Vec<(usize, Hardware)>, Vec<Value>);
+
+pub fn parse(payload: &Value) -> Result<ParsedHardwareRows> {
     let kind: Kind =
         serde_json::from_value(payload["kind"].clone()).map_err(|_| "请选择硬件分类")?;
     let table = read(payload)?;

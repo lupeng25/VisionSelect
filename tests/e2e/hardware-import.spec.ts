@@ -18,6 +18,9 @@ test("Excel 多工作表、表头行及中文字段对应", async ({ page }) => 
   await entry.getByRole("button", { name: "下载模板", exact: true }).click();
   const downloaded = await downloading;
   expect(downloaded.suggestedFilename()).toBe("面阵相机导入模板.csv");
+  await expect(entry.getByRole("status")).toContainText(
+    "已发起下载：面阵相机导入模板.csv",
+  );
   expect(await readFile((await downloaded.path())!, "utf8")).toContain(
     "model,manufacturer,resolution_x",
   );
@@ -50,6 +53,12 @@ test("Excel 多工作表、表头行及中文字段对应", async ({ page }) => 
   await expect(wizard.getByLabel("第 5 列字段对应")).toHaveValue(
     "pixel_size_um",
   );
+  const secondDownload = page.waitForEvent("download");
+  await wizard.getByRole("button", { name: "下载 CSV 表头模板" }).click();
+  expect((await secondDownload).suggestedFilename()).toBe(
+    "面阵相机导入模板.csv",
+  );
+  await expect(wizard.getByRole("status")).toContainText("已发起下载");
   await expect(wizard).toContainText("2 条记录");
   await page.setViewportSize({ width: 1000, height: 720 });
   await page.evaluate(() =>
@@ -192,4 +201,45 @@ test("导入入口支持拖入文件、切换分类和键盘关闭", async ({ pa
   await expect(wizard.getByLabel("第 3 列字段对应")).toHaveValue(
     "focal_length_mm",
   );
+});
+
+test("模板失败提示可见且允许重试，切换分类清除旧反馈", async ({ page }) => {
+  await page.addInitScript(() => {
+    const create = URL.createObjectURL;
+    let fail = true;
+    URL.createObjectURL = (...args) => {
+      if (fail) {
+        fail = false;
+        throw new Error("模拟下载失败");
+      }
+      return create(...args);
+    };
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "硬件资料库", exact: true }).click();
+  await page.getByRole("button", { name: "导入硬件", exact: true }).click();
+  const entry = page.getByRole("dialog", { name: "导入硬件", exact: true });
+  await entry.getByRole("button", { name: "下载模板", exact: true }).click();
+  await expect(entry.getByRole("alert")).toContainText("模板保存失败");
+  await expect(
+    entry.getByRole("button", { name: "下载模板", exact: true }),
+  ).toBeEnabled();
+  const downloading = page.waitForEvent("download");
+  await entry.getByRole("button", { name: "下载模板", exact: true }).click();
+  await downloading;
+  await expect(entry.getByRole("alert")).toHaveCount(0);
+  await expect(entry.getByRole("status")).toContainText("已发起下载");
+  await entry.getByLabel("导入到分类").selectOption("light");
+  await expect(entry.getByRole("status")).toHaveCount(0);
+  const lightDownload = page.waitForEvent("download");
+  await entry.getByRole("button", { name: "下载模板", exact: true }).click();
+  expect((await lightDownload).suggestedFilename()).toBe(
+    "照明光源导入模板.csv",
+  );
+  await expect(entry.getByRole("status")).toContainText("照明光源导入模板.csv");
+  await page.setViewportSize({ width: 1000, height: 720 });
+  await entry.screenshot({
+    path: ".codex_tmp/import-ui/模板下载反馈.png",
+    animations: "disabled",
+  });
 });

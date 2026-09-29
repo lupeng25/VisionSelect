@@ -8,6 +8,7 @@ import {
 import { request, errorText } from "../api";
 import { kinds, titles, type Kind } from "../types";
 import { Modal } from "./Modal";
+import { TemplateDownload } from "./TemplateDownload";
 
 interface Inspection {
   headers: string[];
@@ -209,19 +210,6 @@ export function HardwareImport({
       setBusy(false);
     }
   }
-  function template() {
-    if (!inspection) return;
-    const blob = new Blob(
-      ["\ufeff" + inspection.fields.map((f) => f.key).join(",") + "\r\n"],
-      { type: "text/csv;charset=utf-8" },
-    );
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = titles[kind] + "导入模板.csv";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
   return (
     <Modal
       title="导入硬件参数表"
@@ -359,13 +347,13 @@ export function HardwareImport({
                         条记录
                       </small>
                     </h3>
-                    <button
+                    <TemplateDownload
+                      kind={kind}
+                      fields={inspection.fields}
+                      disabled={busy}
+                      label="下载 CSV 表头模板"
                       className="text-button"
-                      type="button"
-                      onClick={template}
-                    >
-                      下载 CSV 表头模板
-                    </button>
+                    />
                   </div>
                   <p className="import-help">
                     型号和厂家为必填项。未识别列可手动对应或忽略；数值按目标字段单位填写，不自动换算单位。Excel

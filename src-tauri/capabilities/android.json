@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "android-capability",
+  "description": "安卓本地工作台与用户主动选择的文档保存",
+  "windows": ["main"],
+  "platforms": ["android"],
+  "permissions": ["core:default", "dialog:allow-save", "dialog:allow-open"]
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isAndroidApp, isDesktopApp } from "./platform";
 import {
   ArrowDownToLine,
   ArrowRight,
@@ -13,6 +14,7 @@ import {
   FolderClosed,
   LayoutDashboard,
   LoaderCircle,
+  MoreHorizontal,
   Plus,
   Save,
   Search,
@@ -63,6 +65,7 @@ export default function App() {
   const [exportMenu, setExportMenu] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [about, setAbout] = useState(false);
+  const [mobileMenu, setMobileMenu] = useState(false);
   const [confirm, setConfirm] = useState<{
     title: string;
     text: string;
@@ -72,6 +75,58 @@ export default function App() {
   const input = useRef<HTMLInputElement>(null);
   const closeAllowed = useRef(false);
   const dirty = project !== null && projectSignature(project) !== savedBody;
+  const androidBack = useRef<() => void>(() => {});
+  androidBack.current = () => {
+    const dialogs =
+      document.querySelectorAll<HTMLDialogElement>("dialog[open]");
+    const top = dialogs[dialogs.length - 1];
+    if (top) {
+      top.dispatchEvent(new Event("cancel", { cancelable: true }));
+      return;
+    }
+    const event = new Event("visionselect-back", { cancelable: true });
+    if (!window.dispatchEvent(event)) return;
+    if (exportMenu) {
+      setExportMenu(false);
+      return;
+    }
+    if (route !== "workspace") {
+      setRoute("workspace");
+      return;
+    }
+    setConfirm({
+      title: "退出 VisionSelect？",
+      text: dirty
+        ? "当前有未保存修改，建议返回保存方案后再退出。"
+        : "已保存的方案保留在本机，可随时继续。",
+      action: () => {
+        void invoke("close_mobile_app").catch((e) =>
+          setNotice({ text: errorText(e), error: true }),
+        );
+      },
+    });
+  };
+  useEffect(() => {
+    if (!isAndroidApp()) return;
+    let disposed = false;
+    let release: (() => void) | undefined;
+    void import("@tauri-apps/api/app")
+      .then(async ({ onBackButtonPress }) => {
+        const listener = await onBackButtonPress(() => androidBack.current());
+        if (disposed) await listener.unregister();
+        else
+          release = () => {
+            void listener.unregister();
+          };
+      })
+      .catch((e) =>
+        setNotice({ text: "返回键初始化失败：" + errorText(e), error: true }),
+      );
+    return () => {
+      disposed = true;
+      release?.();
+    };
+  }, []);
   const validation = project
     ? inputError(project.parameters) ||
       (!project.name.trim() ? "请填写方案名称。" : null)
@@ -174,7 +229,7 @@ export default function App() {
     let unlisten: (() => void) | undefined;
     let disposed = false;
     void (async () => {
-      if (!isTauri()) return;
+      if (!isDesktopApp()) return;
       const { getCurrentWindow } = await import("@tauri-apps/api/window");
       const release = await getCurrentWindow().onCloseRequested(
         async (event) => {
@@ -297,7 +352,13 @@ export default function App() {
         {connectionError ? (
           <>
             <p role="alert">{connectionError}</p>
-            <p>请确认桌面应用正常启动；浏览器开发模式需同时启动 Rust API。</p>
+            <p>
+              {isAndroidApp()
+                ? "本地数据尚未就绪。若正在初始化，请稍后重新连接；若提示初始化失败，请重新启动应用。"
+                : isDesktopApp()
+                  ? "本地数据尚未就绪，请稍后重新连接；若提示初始化失败，请重新启动应用。"
+                  : "请确认 Rust API 已启动，然后重新连接。"}
+            </p>
             <button className="primary" onClick={() => location.reload()}>
               重新连接
             </button>
@@ -306,6 +367,11 @@ export default function App() {
           <>
             <LoaderCircle className="spin" size={22} />
             <p>准备你的工程工作台…</p>
+            {isTauri() && (
+              <p className="boot-hint">
+                首次启动需要初始化本地硬件资料，请稍候，无需联网。
+              </p>
+            )}
           </>
         )}
       </div>
@@ -333,7 +399,7 @@ export default function App() {
           </span>
         </a>
         <div className="sidebar-label">工作空间</div>
-        <nav>
+        <nav aria-label="主导航">
           {[
             {
               route: "workspace" as const,
@@ -355,6 +421,7 @@ export default function App() {
             <button
               key={item.route}
               className={route === item.route ? "active" : ""}
+              aria-current={route === item.route ? "page" : undefined}
               title={item.title}
               onClick={() => setRoute(item.route)}
             >
@@ -388,6 +455,47 @@ export default function App() {
         </div>
       </aside>
       <main className="main-shell">
+        <header className="mobile-header">
+          <div>
+            <strong>
+              {route === "workspace"
+                ? project.name
+                : route === "calculator"
+                  ? "2D 选型计算"
+                  : route === "catalog"
+                    ? "硬件资料库"
+                    : "我的方案"}
+            </strong>
+            <small>
+              {route === "calculator"
+                ? "计算草稿自动保留"
+                : dirty
+                  ? "方案有未保存修改"
+                  : "本地工程方案"}
+            </small>
+          </div>
+          {route === "workspace" && (
+            <button
+              className="icon-button"
+              aria-label="保存方案"
+              disabled={!!validation || saving}
+              onClick={() => void save()}
+            >
+              {saving ? (
+                <LoaderCircle size={19} className="spin" />
+              ) : (
+                <Save size={19} />
+              )}
+            </button>
+          )}
+          <button
+            className="icon-button"
+            aria-label="方案与外观"
+            onClick={() => setMobileMenu(true)}
+          >
+            <MoreHorizontal size={22} />
+          </button>
+        </header>
         <header className="app-header">
           {route === "calculator" ? (
             <div className="project-breadcrumb">
@@ -686,6 +794,74 @@ export default function App() {
           e.target.value = "";
         }}
       />
+      {mobileMenu && (
+        <Modal title="方案与外观" onClose={() => setMobileMenu(false)}>
+          <div className="mobile-menu-body">
+            <label>
+              方案名称
+              <input
+                aria-label="方案名称"
+                maxLength={100}
+                value={project.name}
+                onChange={(e) =>
+                  setProject({ ...project, name: e.target.value })
+                }
+              />
+            </label>
+            <button
+              className="secondary"
+              onClick={() => {
+                setMobileMenu(false);
+                guarded(() => {
+                  const next = newProject();
+                  setProject(next);
+                  setSavedBody(projectSignature(next));
+                  setRoute("workspace");
+                });
+              }}
+            >
+              <Plus size={17} />
+              新建方案
+            </button>
+            <button
+              className="secondary"
+              disabled={!!validation || pending || !!calculationError}
+              onClick={() => {
+                setMobileMenu(false);
+                void download("project");
+              }}
+            >
+              <FileJson size={17} />
+              导出工程方案 JSON
+            </button>
+            <button
+              className="secondary"
+              disabled={!!validation || pending || !!calculationError}
+              onClick={() => {
+                setMobileMenu(false);
+                void download("report");
+              }}
+            >
+              <ArrowDownToLine size={17} />
+              导出工程校核记录
+            </button>
+            <div className="mobile-menu-appearance">
+              <span>外观皮肤</span>
+              <ThemePicker {...appearance} />
+            </div>
+            <button
+              className="ghost"
+              onClick={() => {
+                setMobileMenu(false);
+                setAbout(true);
+              }}
+            >
+              <CircleHelp size={17} />
+              工作台说明
+            </button>
+          </div>
+        </Modal>
+      )}
       {catalogKind && (
         <Modal
           title={"选择" + titles[catalogKind]}

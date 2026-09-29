@@ -1,6 +1,6 @@
 # VisionSelect 工程工作台
 
-面向工业机器视觉选型的本地桌面应用，使用 **Rust + React/TypeScript + Tauri 2**。围绕设备组合与现场条件工作，修改参数后即时校核二维成像或三维轮廓采样。新工程不再依赖 Qt、C++ 或 CMake。
+面向工业机器视觉选型的本地应用，使用 **Rust + React/TypeScript + Tauri 2**，提供 Windows 桌面端与安卓适配。围绕设备组合与现场条件工作，修改参数后即时校核二维成像或三维轮廓采样。新工程不再依赖 Qt、C++ 或 CMake。
 
 ## 当前能力
 
@@ -39,6 +39,8 @@ npm run dev
 浏览器地址为 http://127.0.0.1:1420，开发 API 只绑定 127.0.0.1:4318。浏览器预览也调用真实 Rust 核心。默认开发数据位于 `.codex_tmp/rust-dev-data`，可用环境变量 `VISIONSELECT_DATA_DIR` 指定隔离数据目录。
 
 ## 验证与打包
+
+安卓版本与桌面共用 Rust 核心，支持离线资料查询、选型计算和本机方案保存。手机使用底部导航、单栏工作台，平板使用双栏布局。安卓开发与 ARM64 测试包命令为 `npm run android:init`、`npm run android`、`npm run android:build`；工具链、文件访问、签名与验证边界见[安卓版本实施方案](docs/安卓版本实施方案.md)。
 
 ```powershell
 cargo fmt --all --check

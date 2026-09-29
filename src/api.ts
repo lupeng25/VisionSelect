@@ -1,5 +1,41 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { Project } from "./types";
+import { titles, type Kind, type Project } from "./types";
+
+export async function downloadHardwareTemplate(
+  kind: Kind,
+  fields: readonly { key: string }[],
+): Promise<string> {
+  const filename = titles[kind] + "导入模板.csv";
+  if (isTauri()) {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const path = await save({
+      title: "保存" + titles[kind] + "导入模板",
+      defaultPath: filename,
+      filters: [{ name: "CSV 参数表", extensions: ["csv"] }],
+    });
+    if (!path) return "已取消模板保存，可再次点击下载。";
+    await invoke("export_hardware_template", { path, kind });
+    return path.startsWith("content://")
+      ? "模板已保存：" + filename + "。请在所选位置查看。"
+      : "模板已保存至：" + path;
+  }
+  const url = URL.createObjectURL(
+    new Blob(["\ufeff" + fields.map((f) => f.key).join(",") + "\r\n"], {
+      type: "text/csv;charset=utf-8",
+    }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return `已发起下载：${filename}。请在浏览器下载列表中查看。`;
+}
 export async function request<T>(
   operation: string,
   payload: unknown = {},

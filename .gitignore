@@ -2,7 +2,10 @@
 node_modules/
 target/
 dist/
-src-tauri/gen/
+src-tauri/gen/schemas/
+src-tauri/gen/android/local.properties
+*.keystore
+*.jks
 *.tsbuildinfo
 
 # 本地验证、数据与旧工程归档

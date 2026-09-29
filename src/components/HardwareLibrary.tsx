@@ -21,6 +21,7 @@ import {
   Upload,
 } from "lucide-react";
 import { request, errorText } from "../api";
+import { useCompactLayout } from "../useCompactLayout";
 import { HardwareImport } from "./HardwareImport";
 import { HardwareImportEntry } from "./HardwareImportEntry";
 import {
@@ -64,6 +65,7 @@ export function HardwareLibrary({
   onImported: () => void;
 }) {
   const [kind, setKind] = useState(initialKind);
+  const compact = useCompactLayout();
   const [filtersByKind, setFiltersByKind] = useState<
     Record<Kind, CatalogFilterDraft>
   >(
@@ -90,6 +92,19 @@ export function HardwareLibrary({
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<CatalogPage | null>(null);
   const [selected, setSelected] = useState<Hardware | null>(null);
+  useEffect(() => {
+    const back = (event: Event) => {
+      if (moreOpen) {
+        event.preventDefault();
+        setMoreOpen(false);
+      } else if (selected && matchMedia("(max-width: 700px)").matches) {
+        event.preventDefault();
+        setSelected(null);
+      }
+    };
+    window.addEventListener("visionselect-back", back);
+    return () => window.removeEventListener("visionselect-back", back);
+  }, [moreOpen, selected]);
   const [fetching, setFetching] = useState(true);
   const [requestError, setError] = useState("");
   const [loadedKey, setLoadedKey] = useState("");
@@ -103,7 +118,24 @@ export function HardwareLibrary({
   const [tableFile, setTableFile] = useState<File | null>(null);
   const [importEntry, setImportEntry] = useState(false);
   const tableScroll = useRef<HTMLDivElement>(null);
+  const listPosition = useRef(0);
+  function selectHardware(item: Hardware) {
+    listPosition.current = tableScroll.current?.scrollTop ?? 0;
+    setSelected(item);
+  }
+  function changeKind(next: Kind) {
+    setKind(next);
+    setMoreOpen(false);
+    setSelected(null);
+    setOffset(0);
+    setPreview(null);
+  }
   useLayoutEffect(() => {
+    if (!selected && tableScroll.current)
+      tableScroll.current.scrollTop = listPosition.current;
+  }, [selected]);
+  useLayoutEffect(() => {
+    listPosition.current = 0;
     if (tableScroll.current) tableScroll.current.scrollTop = 0;
   }, [page]);
   const [importNotice, setImportNotice] = useState<{
@@ -235,7 +267,7 @@ export function HardwareLibrary({
     }
   }
   return (
-    <div className="library">
+    <div className={"library" + (selected ? " is-detail" : "")}>
       {importNotice && (
         <div
           className={"notice " + (importNotice.error ? "error" : "")}
@@ -245,29 +277,40 @@ export function HardwareLibrary({
         </div>
       )}
       <div className="library-toolbar">
-        <div className="category-tabs" role="tablist" aria-label="硬件分类">
-          {kinds.map((k) => {
-            const Icon = hardwareIcons[k];
-            return (
-              <button
-                role="tab"
-                aria-selected={kind === k}
-                className={kind === k ? "active" : ""}
-                key={k}
-                onClick={() => {
-                  setKind(k);
-                  setMoreOpen(false);
-                  setSelected(null);
-                  setOffset(0);
-                  setPreview(null);
-                }}
-              >
-                <Icon size={16} />
+        {compact ? (
+          <select
+            className="mobile-library-category"
+            aria-label="硬件分类"
+            value={kind}
+            onChange={(event) => changeKind(event.target.value as Kind)}
+          >
+            {kinds.map((k) => (
+              <option key={k} value={k}>
                 {titles[k]}
-              </button>
-            );
-          })}
-        </div>
+              </option>
+            ))}
+          </select>
+        ) : (
+          <div className="category-tabs" role="tablist" aria-label="硬件分类">
+            {kinds.map((k) => {
+              const Icon = hardwareIcons[k];
+              return (
+                <button
+                  role="tab"
+                  aria-selected={kind === k}
+                  className={kind === k ? "active" : ""}
+                  key={k}
+                  onClick={() => {
+                    changeKind(k);
+                  }}
+                >
+                  <Icon size={16} />
+                  {titles[k]}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <button
           className="secondary small"
           onClick={() => {
@@ -420,7 +463,7 @@ export function HardwareLibrary({
           {filterError}
         </p>
       )}
-      <div className="library-body">
+      <div className={"library-body" + (selected ? " has-selection" : "")}>
         <div className="library-results" aria-busy={loading}>
           <div
             ref={tableScroll}
@@ -429,38 +472,25 @@ export function HardwareLibrary({
             aria-label="硬件设备列表"
             tabIndex={0}
           >
-            <table className="hardware-table">
-              <thead>
-                <tr>
-                  <th>厂家 / 型号</th>
-                  <th>核心规格</th>
-                  <th>接口 / 类型</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
+            {compact ? (
+              <div className="mobile-hardware-list">
                 {!loading &&
                   !error &&
                   page?.items.map((item) => (
-                    <tr
+                    <button
                       key={item.id}
-                      className={selected?.id === item.id ? "selected" : ""}
-                      onClick={() => setSelected(item)}
-                      onDoubleClick={() => {
-                        if (!loading && !error) onChoose(item);
-                      }}
+                      className="model-link mobile-hardware-card"
+                      onClick={() => selectHardware(item)}
                     >
-                      <td>
-                        <button
-                          className="model-link"
-                          onClick={() => setSelected(item)}
-                        >
-                          <strong>{item.model}</strong>
-                          <span>{displayManufacturer(item.manufacturer)}</span>
-                        </button>
-                      </td>
-                      <td>{summary(item)}</td>
-                      <td>
+                      <span className="mobile-hardware-brand">
+                        {displayManufacturer(item.manufacturer)}
+                        <ChevronRight size={16} />
+                      </span>
+                      <strong>{item.model}</strong>
+                      <span className="mobile-hardware-summary">
+                        {summary(item)}
+                      </span>
+                      <span className="mobile-hardware-interface">
                         {spec(
                           item,
                           item.kind === "camera"
@@ -470,15 +500,65 @@ export function HardwareLibrary({
                               : item.kind === "light"
                                 ? "light_type"
                                 : "interfaces",
-                        ) || "未公开"}
-                      </td>
-                      <td>
-                        <ChevronRight size={14} />
-                      </td>
-                    </tr>
+                        ) || "接口 / 类型未公开"}
+                      </span>
+                    </button>
                   ))}
-              </tbody>
-            </table>
+              </div>
+            ) : (
+              <table className="hardware-table">
+                <thead>
+                  <tr>
+                    <th>厂家 / 型号</th>
+                    <th>核心规格</th>
+                    <th>接口 / 类型</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {!loading &&
+                    !error &&
+                    page?.items.map((item) => (
+                      <tr
+                        key={item.id}
+                        className={selected?.id === item.id ? "selected" : ""}
+                        onClick={() => selectHardware(item)}
+                        onDoubleClick={() => {
+                          if (!loading && !error) onChoose(item);
+                        }}
+                      >
+                        <td>
+                          <button
+                            className="model-link"
+                            onClick={() => selectHardware(item)}
+                          >
+                            <strong>{item.model}</strong>
+                            <span>
+                              {displayManufacturer(item.manufacturer)}
+                            </span>
+                          </button>
+                        </td>
+                        <td>{summary(item)}</td>
+                        <td>
+                          {spec(
+                            item,
+                            item.kind === "camera"
+                              ? "interface"
+                              : item.kind === "lens"
+                                ? "lens_mount"
+                                : item.kind === "light"
+                                  ? "light_type"
+                                  : "interfaces",
+                          ) || "未公开"}
+                        </td>
+                        <td>
+                          <ChevronRight size={14} />
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            )}
             {loading && (
               <div className="empty-state">
                 <LoaderCircle className="spin" size={24} />
@@ -541,6 +621,13 @@ export function HardwareLibrary({
           </footer>
         </div>
         <aside className="hardware-detail">
+          <button
+            className="secondary small mobile-detail-back"
+            onClick={() => setSelected(null)}
+          >
+            <ChevronLeft size={16} />
+            返回设备列表
+          </button>
           {selected ? (
             <>
               <div

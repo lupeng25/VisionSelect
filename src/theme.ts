@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { isTauri } from "@tauri-apps/api/core";
+import { isDesktopApp } from "./platform";
 import { errorText } from "./api";
 
 export const THEME_KEY = "visionselect.appearance.theme.v1";
@@ -58,7 +58,7 @@ export function useTheme() {
   }, [theme]);
 
   useEffect(() => {
-    if (!isTauri()) return;
+    if (!isDesktopApp()) return;
     let current = true;
     const scheme = themes.find((item) => item.id === theme)!.scheme;
     const background = getComputedStyle(document.documentElement)

@@ -3,6 +3,7 @@
   "identifier": "main-capability",
   "description": "本地工程工作台与文件选择对话框",
   "windows": ["main"],
+  "platforms": ["windows", "macOS", "linux"],
   "permissions": [
     "core:default",
     "core:window:allow-close",

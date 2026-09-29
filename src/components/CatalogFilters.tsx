@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { Check, SlidersHorizontal, X } from "lucide-react";
 import { displayManufacturer, format } from "../format";
 import type { CatalogFilterDefinition } from "../types";
+import { useCompactLayout } from "../useCompactLayout";
 
 export interface CatalogFilterDraft {
   search: string;
@@ -73,6 +74,7 @@ export function CatalogFilters({
   panelId: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
+  const compact = useCompactLayout();
   const panel = useRef<HTMLDivElement>(null);
   const prefix = useId();
   const [position, setPosition] = useState({
@@ -92,7 +94,9 @@ export function CatalogFilters({
         bounds?.width ?? innerWidth - 32,
         innerWidth - 32,
       );
-      const top = Math.min(anchor.bottom + 8, innerHeight - 240);
+      const top = compact
+        ? Math.max(16, innerHeight * 0.12)
+        : Math.min(anchor.bottom + 8, innerHeight - 240);
       setPosition({
         top,
         left: Math.max(
@@ -103,7 +107,9 @@ export function CatalogFilters({
           ),
         ),
         width,
-        maxHeight: Math.min(440, innerHeight - top - 32),
+        maxHeight: compact
+          ? innerHeight - top - 88
+          : Math.min(440, innerHeight - top - 32),
       });
     };
     const pointer = (event: PointerEvent) => {
@@ -140,7 +146,7 @@ export function CatalogFilters({
       document.removeEventListener("pointerdown", pointer);
       document.removeEventListener("keydown", keyboard, true);
     };
-  }, [open, onClose, trigger]);
+  }, [open, onClose, trigger, compact]);
 
   function choice(key: string, value: string) {
     const next = { ...draft.choices };
@@ -261,9 +267,11 @@ export function CatalogFilters({
     selected.length + Number(!!draft.search) + Number(!!draft.manufacturer);
   return (
     <div className="catalog-specifications" ref={root}>
-      <div className="catalog-quick-filters" aria-label="常用规格筛选">
-        {schema.filter((d) => d.primary).map(field)}
-      </div>
+      {!compact && (
+        <div className="catalog-quick-filters" aria-label="常用规格筛选">
+          {schema.filter((d) => d.primary).map(field)}
+        </div>
+      )}
       {!!count && (
         <div className="catalog-active-filters">
           <span>已选 {count} 项</span>
@@ -344,7 +352,7 @@ export function CatalogFilters({
           </header>
           <div className="catalog-filter-panel-body">
             <div className="catalog-extra-filters">
-              {schema.filter((d) => !d.primary).map(field)}
+              {schema.filter((d) => compact || !d.primary).map(field)}
             </div>
             <p>
               条件可组合使用；设置数值范围时，未公开规格不参与匹配。选项来自当前分类全库。

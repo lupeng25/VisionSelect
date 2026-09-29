@@ -176,12 +176,19 @@ pub fn guiguang_lenses() -> Result<Vec<Hardware>> {
     )
 }
 pub fn parse_legacy_database(bytes: &[u8]) -> Result<Vec<Hardware>> {
+    parse_legacy_database_in(bytes, &std::env::temp_dir())
+}
+
+pub fn parse_legacy_database_in(
+    bytes: &[u8],
+    directory: &std::path::Path,
+) -> Result<Vec<Hardware>> {
     use rusqlite::{Connection, OpenFlags, types::ValueRef};
     use std::io::Write;
     if !bytes.starts_with(b"SQLite format 3\0") {
         return Err("不是有效的 SQLite 数据库".into());
     }
-    let mut file = tempfile::NamedTempFile::new().map_err(|e| e.to_string())?;
+    let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
     file.write_all(bytes).map_err(|e| e.to_string())?;
     file.flush().map_err(|e| e.to_string())?;
     let connection = Connection::open_with_flags(file.path(), OpenFlags::SQLITE_OPEN_READ_ONLY)

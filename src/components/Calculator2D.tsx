@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useCompactLayout } from "../useCompactLayout";
 import {
   ArrowDownToLine,
   ArrowRight,
@@ -271,6 +272,9 @@ export function Calculator2D({
     "参数可手动输入；计算草稿与工程方案分别保存。",
   );
   const [reading, setReading] = useState(false);
+  const compact = useCompactLayout();
+  const pageRef = useRef<HTMLDivElement>(null);
+  const [mobileView, setMobileView] = useState("inputs");
   const [storageError, setStorageError] = useState(false);
   const active = draft.active;
   const groupList = groups(draft);
@@ -290,6 +294,18 @@ export function Calculator2D({
   const result = !error && answer?.input === input ? answer.result : null;
   const pending = !error && !result;
   const applicationError = result ? calculationApplyError(result.apply) : null;
+  useEffect(() => {
+    if (compact) pageRef.current?.scrollTo({ top: 0 });
+  }, [active, mobileView, compact]);
+  useEffect(() => {
+    if (!compact || mobileView !== "results") return;
+    const back = (event: Event) => {
+      event.preventDefault();
+      setMobileView("inputs");
+    };
+    window.addEventListener("visionselect-back", back);
+    return () => window.removeEventListener("visionselect-back", back);
+  }, [compact, mobileView]);
 
   useEffect(() => {
     try {
@@ -325,9 +341,11 @@ export function Calculator2D({
     setSource("手动调整中；计算结果不会自动改写当前方案。");
   }
   function select(kind: CalculationKind) {
+    setMobileView("inputs");
     setDraft((d) => ({ ...d, active: kind }));
   }
   async function readProject() {
+    setMobileView("inputs");
     setReading(true);
     const p = project.parameters,
       camera = project.hardware[0],
@@ -425,6 +443,7 @@ export function Calculator2D({
   function continueOptics() {
     const fov = result?.metrics.find((m) => m.key === "required_fov");
     if (!fov?.value || !fov.other) return;
+    setMobileView("inputs");
     setDraft((d) => ({
       ...d,
       active: "optics",
@@ -448,7 +467,11 @@ export function Calculator2D({
         : TriangleAlert;
   const activeTool = tools[active];
   return (
-    <div className="page calculator-page">
+    <div
+      ref={pageRef}
+      className="page calculator-page"
+      data-mobile-view={mobileView}
+    >
       <div className="page-title">
         <div>
           <span className="eyebrow">2D VISION CALCULATOR</span>
@@ -522,6 +545,28 @@ export function Calculator2D({
             : source}
         </span>
       </div>
+      <nav className="mobile-calculation-nav" aria-label="计算步骤">
+        {[
+          ["inputs", "填写条件"],
+          ["results", "查看结果"],
+        ].map(([key, title]) => (
+          <button
+            key={key}
+            aria-pressed={mobileView === key}
+            onClick={() => setMobileView(key)}
+          >
+            {title}
+            {key === "results" && (
+              <small>{pending ? "计算中" : error ? "待修正" : "已更新"}</small>
+            )}
+          </button>
+        ))}
+      </nav>
+      {error && (
+        <p className="mobile-calculation-error" role="alert">
+          {error}
+        </p>
+      )}
       <div
         className="calculation-layout"
         key={active}
@@ -614,6 +659,13 @@ export function Calculator2D({
                 ? "按所填有效图像尺寸估算；链路带宽的单位为 MB/s（每秒兆字节）。"
                 : "相机输入使用有效像素；像元尺寸为传感器单个像元的物理尺寸。"}
           </p>
+          <button
+            className="primary mobile-calculation-next"
+            onClick={() => setMobileView("results")}
+          >
+            查看计算结果
+            <ArrowRight size={16} />
+          </button>
         </section>
         <section
           className="calculation-results"

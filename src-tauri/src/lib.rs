@@ -1,0 +1,290 @@
+use serde_json::Value;
+use std::{io::Write, sync::Arc};
+use tauri::Manager;
+use vision_core::{
+    model::{Kind, Project},
+    store::Store,
+};
+mod startup;
+use startup::StoreState;
+
+fn read_import_path(path: &str) -> Result<Value, String> {
+    use base64::Engine;
+    use std::io::Read;
+    let path = std::path::Path::new(path);
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !["xlsx", "xls", "csv", "json", "db", "sqlite"].contains(&extension.as_str()) {
+        return Err("请选择 Excel、CSV、三维 JSON 或旧数据库文件".into());
+    }
+    let file = std::fs::File::open(path).map_err(|e| format!("无法读取文件：{e}"))?;
+    let metadata = file.metadata().map_err(|e| e.to_string())?;
+    const LIMIT: u64 = 32 * 1024 * 1024;
+    if !metadata.is_file() {
+        return Err("请拖入文件，不是文件夹".into());
+    }
+    if metadata.len() > LIMIT {
+        return Err("文件超过 32 MB 限制".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > LIMIT {
+        return Err("文件超过 32 MB 限制".into());
+    }
+    Ok(
+        serde_json::json!({"name":path.file_name().unwrap_or_default().to_string_lossy(),"content":base64::engine::general_purpose::STANDARD.encode(bytes)}),
+    )
+}
+
+#[tauri::command]
+async fn read_hardware_import_file(path: String) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || read_import_path(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn request(
+    state: tauri::State<'_, Arc<StoreState>>,
+    operation: String,
+    payload: Value,
+) -> Result<Value, String> {
+    let store = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || store.dispatch(&operation, payload))
+        .await
+        .map_err(|e| e.to_string())?
+}
+fn project_export_body(project: &Project, format: &str) -> Result<String, String> {
+    project.validate()?;
+    match format {
+        "project" => serde_json::to_string_pretty(project).map_err(|e| e.to_string()),
+        "report" => vision_core::engine::report(project),
+        _ => Err("不支持的导出类型".into()),
+    }
+}
+
+#[tauri::command]
+async fn export_file(
+    app: tauri::AppHandle,
+    path: String,
+    project: Project,
+    format: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let body = project_export_body(&project, &format)?;
+        write_document(&app, &path, &body)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn hardware_template_body(kind: Kind) -> String {
+    let header = vision_core::table_import::fields(kind)
+        .iter()
+        .map(|f| f.key)
+        .collect::<Vec<_>>()
+        .join(",");
+    format!("\u{feff}{header}\r\n")
+}
+
+#[tauri::command]
+async fn export_hardware_template(
+    app: tauri::AppHandle,
+    path: String,
+    kind: Kind,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        write_document(&app, &path, &hardware_template_body(kind))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn write_document(_app: &tauri::AppHandle, path: &str, body: &str) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    if path.starts_with("content://") {
+        use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+        let uri: FilePath = path.parse().map_err(|e| format!("保存地址无效：{e}"))?;
+        let mut options = OpenOptions::new();
+        options.read(false).write(true).truncate(true);
+        let mut file = _app
+            .fs()
+            .open(uri, options)
+            .map_err(|e| format!("无法打开保存文件：{e}"))?;
+        file.write_all(body.as_bytes())
+            .and_then(|_| file.flush())
+            .map_err(|e| format!("写入文件失败：{e}"))?;
+        return Ok(());
+    }
+    write_export(path, body)
+}
+
+fn write_export(path: &str, body: &str) -> Result<(), String> {
+    let target = std::path::Path::new(path);
+    let parent = target.parent().ok_or("导出路径无效")?;
+    let mut file = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+    file.write_all(body.as_bytes()).map_err(|e| e.to_string())?;
+    file.as_file().sync_all().map_err(|e| e.to_string())?;
+    file.persist(target).map_err(|e| e.to_string())?;
+    Ok(())
+}
+#[tauri::command]
+fn close_mobile_app(_app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        _app.exit(0);
+        Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    Err("此操作仅用于安卓应用".into())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        // 必须在创建 WebView 之前注册；首次建库可能慢于前端加载。
+        .manage(Arc::new(StoreState::default()))
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let state = app.state::<Arc<StoreState>>().inner().clone();
+            let directory = match std::env::var_os("VISIONSELECT_DATA_DIR") {
+                Some(path) => Ok(std::path::PathBuf::from(path)),
+                None => app.path().app_data_dir().map_err(|e| e.to_string()),
+            };
+            tauri::async_runtime::spawn_blocking(move || {
+                state.initialize(|| directory.and_then(|path| Store::open(&path)));
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            request,
+            export_file,
+            export_hardware_template,
+            close_mobile_app,
+            read_hardware_import_file
+        ])
+        .run(tauri::generate_context!())
+        .expect("无法启动 VisionSelect 应用");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn export_file(path: String, project: Project, format: String) -> Result<(), String> {
+        write_export(&path, &project_export_body(&project, &format)?)
+    }
+
+    fn export_hardware_template(path: String, kind: Kind) -> Result<(), String> {
+        write_export(&path, &hardware_template_body(kind))
+    }
+
+    #[test]
+    fn hardware_templates_save_utf8_bom_headers_for_each_kind() {
+        let dir = tempfile::tempdir().unwrap();
+        for kind in Kind::ALL {
+            let path = dir.path().join(format!("{}导入模板.csv", kind.title()));
+            std::fs::write(&path, "旧模板").unwrap();
+            export_hardware_template(path.to_string_lossy().into_owned(), kind).unwrap();
+            let bytes = std::fs::read(&path).unwrap();
+            assert!(bytes.starts_with(&[0xef, 0xbb, 0xbf]));
+            let body = String::from_utf8(bytes).unwrap();
+            let headers = vision_core::table_import::fields(kind)
+                .iter()
+                .map(|f| f.key)
+                .collect::<Vec<_>>()
+                .join(",");
+            assert_eq!(body, format!("\u{feff}{headers}\r\n"));
+        }
+        let missing = dir.path().join("不存在的目录").join("模板.csv");
+        assert!(
+            export_hardware_template(missing.to_string_lossy().into_owned(), Kind::Camera).is_err()
+        );
+    }
+
+    #[test]
+    fn dropped_import_file_preserves_bytes_and_rejects_invalid_inputs() {
+        use base64::Engine;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("中文参数.CSV");
+        let bytes = b"model,manufacturer\ntest,vendor";
+        std::fs::write(&path, bytes).unwrap();
+        let result = read_import_path(path.to_str().unwrap()).unwrap();
+        assert_eq!(result["name"], "中文参数.CSV");
+        assert_eq!(
+            base64::engine::general_purpose::STANDARD
+                .decode(result["content"].as_str().unwrap())
+                .unwrap(),
+            bytes
+        );
+        let unsupported = dir.path().join("程序.exe");
+        std::fs::write(&unsupported, bytes).unwrap();
+        assert!(read_import_path(unsupported.to_str().unwrap()).is_err());
+        assert!(read_import_path(dir.path().to_str().unwrap()).is_err());
+        let large = dir.path().join("超大.csv");
+        std::fs::File::create(&large)
+            .unwrap()
+            .set_len(32 * 1024 * 1024 + 1)
+            .unwrap();
+        assert!(
+            read_import_path(large.to_str().unwrap())
+                .unwrap_err()
+                .contains("32 MB")
+        );
+    }
+
+    #[test]
+    fn native_export_roundtrips_and_replaces_existing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir
+            .path()
+            .join("中文工程方案.json")
+            .to_string_lossy()
+            .into_owned();
+        let mut project = Project::default();
+        export_file(path.clone(), project.clone(), "project".into()).unwrap();
+        let actual: Project =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(actual, project);
+        project.name = "更新后的方案".into();
+        export_file(path.clone(), project.clone(), "project".into()).unwrap();
+        let updated: Project =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert_eq!(updated, project);
+    }
+
+    #[test]
+    fn invalid_export_preserves_existing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir
+            .path()
+            .join("已存在的文件.json")
+            .to_string_lossy()
+            .into_owned();
+        std::fs::write(&path, "原始内容").unwrap();
+        let mut project = Project::default();
+        project.parameters.width = -1.;
+        assert!(export_file(path.clone(), project, "project".into()).is_err());
+        assert!(export_file(path.clone(), Project::default(), "unknown".into()).is_err());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "原始内容");
+    }
+
+    #[test]
+    fn native_report_exports_printable_chinese_document() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir
+            .path()
+            .join("校核记录.html")
+            .to_string_lossy()
+            .into_owned();
+        export_file(path.clone(), Project::default(), "report".into()).unwrap();
+        let text = std::fs::read_to_string(path).unwrap();
+        assert!(text.contains("逐项校核") && text.contains("@media print"));
+    }
+}

@@ -8,7 +8,8 @@ $ErrorActionPreference = "Stop"
 $textExtensions = @(
     ".bat", ".cpp", ".csv", ".editorconfig", ".gitattributes", ".gitignore",
     ".h", ".json", ".md", ".pri", ".pro", ".ps1", ".qrc", ".qss", ".txt", ".ui", ".yml", ".yaml",
-    ".rs", ".toml", ".ts", ".tsx", ".css", ".html", ".svg", ".lock"
+    ".rs", ".toml", ".ts", ".tsx", ".css", ".html", ".svg", ".lock",
+    ".kt", ".kts", ".gradle", ".xml", ".properties"
 )
 
 $textNames = @(
