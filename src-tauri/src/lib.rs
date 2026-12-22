@@ -5,8 +5,22 @@ use vision_core::{
     model::{Kind, Project},
     store::Store,
 };
+#[cfg(windows)]
+mod splash;
 mod startup;
+mod timing;
 use startup::StoreState;
+use timing::Startup;
+
+#[tauri::command]
+fn finish_startup(window: tauri::WebviewWindow, timing: tauri::State<'_, Arc<Startup>>) -> Value {
+    if window.label() == "main" {
+        timing.mark(&timing.ready);
+        #[cfg(windows)]
+        timing.dismiss();
+    }
+    timing.snapshot()
+}
 
 fn read_import_path(path: &str) -> Result<Value, String> {
     use base64::Engine;
@@ -146,24 +160,50 @@ fn close_mobile_app(_app: tauri::AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let timing = Arc::new(Startup::new());
     tauri::Builder::default()
+        .manage(timing)
+        .setup(|app| {
+            let timing = app.state::<Arc<Startup>>();
+            timing.mark(&timing.webview);
+            Ok(())
+        })
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main" {
+                let timing = webview.state::<Arc<Startup>>();
+                timing.mark(match payload.event() {
+                    tauri::webview::PageLoadEvent::Started => &timing.navigation,
+                    tauri::webview::PageLoadEvent::Finished => &timing.document,
+                });
+            }
+        })
         // 必须在创建 WebView 之前注册；首次建库可能慢于前端加载。
         .manage(Arc::new(StoreState::default()))
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
-            let state = app.state::<Arc<StoreState>>().inner().clone();
-            let directory = match std::env::var_os("VISIONSELECT_DATA_DIR") {
-                Some(path) => Ok(std::path::PathBuf::from(path)),
-                None => app.path().app_data_dir().map_err(|e| e.to_string()),
-            };
-            tauri::async_runtime::spawn_blocking(move || {
-                state.initialize(|| directory.and_then(|path| Store::open(&path)));
-            });
-            Ok(())
-        })
+        // 插件在配置窗口创建之前初始化，让数据库和 WebView 并行启动。
+        .plugin(
+            tauri::plugin::Builder::<_>::new("vision-store")
+                .setup(|app, _| {
+                    let state = app.state::<Arc<StoreState>>().inner().clone();
+                    let timing = app.state::<Arc<Startup>>().inner().clone();
+                    let directory = match std::env::var_os("VISIONSELECT_DATA_DIR") {
+                        Some(path) => Ok(std::path::PathBuf::from(path)),
+                        None => app.path().app_data_dir().map_err(|e| e.to_string()),
+                    };
+                    #[cfg(windows)]
+                    timing.show_loading(directory.as_ref().ok().cloned());
+                    tauri::async_runtime::spawn_blocking(move || {
+                        state.initialize(|| directory.and_then(|path| Store::open(&path)));
+                        timing.mark(&timing.database);
+                    });
+                    Ok(())
+                })
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             request,
+            finish_startup,
             export_file,
             export_hardware_template,
             close_mobile_app,

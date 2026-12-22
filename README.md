@@ -57,6 +57,10 @@ npm run desktop:build
 
 桌面程序输出到 `target/release/visionselect-desktop.exe`，Windows 安装包输出到 `target/release/bundle/nsis/`。向其他 Windows 机台交付时，请使用 `VisionSelect_3.0.0_x64-setup.exe` 安装包，不要只复制主程序 EXE。安装包内含 WebView2 离线安装程序，在目标机缺少运行时时自动安装，无需再单独运行 `MicrosoftEdgeWebView2RuntimeInstallerX64.exe`。构建安装包时需要联网获取该运行程序，安装包体积会相应增大。
 
+桌面性能回归可用 `node tools/measure_desktop.cjs target/release/visionselect-desktop.exe`，在独立数据目录测量启动、页面交互、方案分页和并发导入。环境要求、指标口径和优化前后对比见[桌面性能验证](docs/桌面性能验证.md)。
+
+Windows 启动对照使用 `pwsh -NoProfile -File tools/measure_startup.ps1 -Executable target/release/visionselect-desktop.exe`。默认在系统应用数据目录下创建隔离样本。可用 `-Baseline` 对照旧版、用 `-CpuCount 2` 限制逻辑处理器。磁盘分组、分段耗时和复测命令见[启动性能复测](docs/启动性能复测.md)。
+
 窗口关闭回归可在本机 Windows 桌面会话中运行 `pwsh -NoProfile -File tools/test_desktop_close.ps1`；指定其他构建时使用 `-Executable` 参数。脚本只操作自行启动的隔离验证窗口，检查直接关闭、保存后关闭以及未保存时的确认和取消。
 
 皮肤桌面回归使用 `pwsh -NoProfile -File tools/test_desktop_themes.ps1`，在隔离环境中检查四套皮肤、原生标题栏明暗同步与退出重开恢复。设计与验证范围见 [主题皮肤方案](docs/主题皮肤方案.md)。

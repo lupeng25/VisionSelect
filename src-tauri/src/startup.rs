@@ -1,23 +1,25 @@
 use serde_json::Value;
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
-    sync::{Condvar, Mutex},
+    sync::{Arc, Condvar, Mutex},
     time::Duration,
 };
-use vision_core::store::Store;
+use vision_core::store::{Store, StoreService};
 
 /// 先注册空状态，再在后台建库。早到的请求在阻塞线程等待，不能阻塞 UI 线程。
 #[derive(Default)]
 pub(crate) struct StoreState {
-    result: Mutex<Option<Result<Store, String>>>,
+    result: Mutex<Option<Result<Arc<StoreService>, String>>>,
     ready: Condvar,
 }
 
 impl StoreState {
     pub(crate) fn initialize(&self, open: impl FnOnce() -> Result<Store, String>) {
-        let result = catch_unwind(AssertUnwindSafe(open))
-            .unwrap_or_else(|_| Err("初始化线程发生异常，请重新启动应用".into()))
-            .map_err(|error| format!("本地硬件库初始化失败：{error}"));
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            open().and_then(StoreService::new).map(Arc::new)
+        }))
+        .unwrap_or_else(|_| Err("初始化线程发生异常，请重新启动应用".into()))
+        .map_err(|error| format!("本地硬件库初始化失败：{error}"));
         *self.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
         self.ready.notify_all();
     }
@@ -36,15 +38,16 @@ impl StoreState {
         timeout: Duration,
     ) -> Result<Value, String> {
         let result = self.result.lock().map_err(|_| "数据访问锁异常")?;
-        let (mut result, _) = self
+        let (result, _) = self
             .ready
             .wait_timeout_while(result, timeout, |value| value.is_none())
             .map_err(|_| "数据访问锁异常")?;
-        match result.as_mut() {
-            Some(Ok(store)) => store.dispatch(operation, payload),
-            Some(Err(error)) => Err(error.clone()),
-            None => Err("本地硬件库仍在初始化，请稍后点击重新连接".into()),
-        }
+        let store = result
+            .as_ref()
+            .ok_or("本地硬件库仍在初始化，请稍后点击重新连接")?
+            .clone()?;
+        drop(result);
+        store.dispatch(operation, payload)
     }
 }
 

@@ -4171,6 +4171,7 @@ name = "visionselect-desktop"
 version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
+ "png 0.17.16",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -4178,6 +4179,7 @@ dependencies = [
  "tauri-plugin-fs",
  "tempfile",
  "vision-core",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

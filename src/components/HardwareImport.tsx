@@ -1,3 +1,4 @@
+import { ImportProgress } from "./ImportProgress";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
@@ -160,7 +161,7 @@ export function HardwareImport({
         .finally(() => {
           if (current) setInspecting(false);
         });
-    }, 150);
+    }, 0);
     return () => {
       current = false;
       clearTimeout(timer);
@@ -572,9 +573,11 @@ export function HardwareImport({
                 disabled={busy || !preview.token}
                 onClick={() => void commit()}
               >
-                {busy
-                  ? "正在导入…"
-                  : `确认导入 ${preview.added + preview.updated} 条`}
+                {busy ? (
+                  <ImportProgress />
+                ) : (
+                  `确认导入 ${preview.added + preview.updated} 条`
+                )}
               </button>
             </>
           ) : (

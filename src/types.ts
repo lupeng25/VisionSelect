@@ -88,8 +88,9 @@ export interface SavedProject {
 }
 export interface Bootstrap {
   counts: Record<Kind, number>;
-  projects: SavedProject[];
+  project_count: number;
   default_project: Project;
+  default_evaluation?: Evaluation;
   data_directory: string;
 }
 export interface CatalogPage {

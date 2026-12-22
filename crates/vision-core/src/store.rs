@@ -3,8 +3,11 @@ use chrono::Utc;
 mod backups;
 mod catalog_index;
 mod imports;
+mod projects;
+mod service;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
+pub use service::StoreService;
 use std::{
     collections::{BTreeMap, HashSet},
     path::{Path, PathBuf},
@@ -19,97 +22,26 @@ pub struct Store {
 impl Store {
     pub fn open(directory: &Path) -> Result<Self> {
         std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
-        let mut connection =
-            Connection::open(directory.join("visionselect.sqlite")).map_err(|e| e.to_string())?;
+        let path = directory.join("visionselect.sqlite");
+        #[cfg(windows)]
+        if !path.try_exists().map_err(db_error)? {
+            Self::seed_new_database(directory, &path)?;
+        }
+        let mut connection = Connection::open(path).map_err(db_error)?;
         connection
             .busy_timeout(std::time::Duration::from_secs(5))
             .map_err(|e| e.to_string())?;
+        projects::register_search(&connection)?;
         let version: u32 = connection
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .map_err(|e| e.to_string())?;
         if version > 1 {
             return Err("产品库版本较新，请更新应用后打开".into());
         }
-        connection.execute_batch(
-            "PRAGMA journal_mode=WAL;
-             CREATE TABLE IF NOT EXISTS hardware(id TEXT PRIMARY KEY, kind TEXT NOT NULL, manufacturer TEXT NOT NULL, model TEXT NOT NULL, document TEXT NOT NULL);
-             CREATE INDEX IF NOT EXISTS hardware_kind ON hardware(kind,manufacturer,model);
-             CREATE INDEX IF NOT EXISTS hardware_order ON hardware(kind,manufacturer COLLATE NOCASE,model COLLATE NOCASE,id);
-             CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, name TEXT NOT NULL, document TEXT NOT NULL, updated_at TEXT NOT NULL);
-             CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY, value TEXT);
-             PRAGMA user_version=1;"
-        ).map_err(|e|e.to_string())?;
-        let seeded: bool = connection
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM metadata WHERE key='seeded')",
-                [],
-                |row| row.get(0),
-            )
-            .map_err(|e| e.to_string())?;
-        if !seeded {
-            let items = catalog::built_in()?;
-            let tx = connection.transaction().map_err(|e| e.to_string())?;
-            for item in items {
-                upsert(&tx, &item)?;
-            }
-            tx.execute("INSERT INTO metadata(key,value) VALUES('seeded','1')", [])
-                .map_err(|e| e.to_string())?;
-            tx.commit().map_err(|e| e.to_string())?;
-        }
-        // 旧用户库只在首次启动时写入过内置资料。新增厂家按批次补入，
-        // 已存在的同名型号保持原记录，避免覆盖用户导入和已有方案快照。
-        for (lens_batch, load) in [
-            (
-                "builtin_canrill_lenses_20260928",
-                catalog::canrill_lenses as fn() -> Result<Vec<Hardware>>,
-            ),
-            ("builtin_mvotem_lenses_20260928", catalog::mvotem_lenses),
-            ("builtin_guiguang_lenses_20260928", catalog::guiguang_lenses),
-            (
-                "builtin_verified_cameras_20260928",
-                catalog::verified_cameras,
-            ),
-            (
-                "builtin_verified_three_d_20260928",
-                catalog::verified_three_d,
-            ),
-            (
-                "builtin_hikrobot_cameras_20260928",
-                catalog::hikrobot_cameras,
-            ),
-            ("builtin_daheng_cameras_20260928", catalog::daheng_cameras),
-        ] {
-            let applied: bool = connection
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM metadata WHERE key=?1)",
-                    [lens_batch],
-                    |row| row.get(0),
-                )
-                .map_err(|e| e.to_string())?;
-            if applied {
-                continue;
-            }
-            let tx = connection.transaction().map_err(|e| e.to_string())?;
-            for item in load()? {
-                tx.execute(
-                    "INSERT OR IGNORE INTO hardware(id,kind,manufacturer,model,document) VALUES(?1,?2,?3,?4,?5)",
-                    params![
-                        item.id,
-                        item.kind.key(),
-                        item.manufacturer,
-                        item.model,
-                        serde_json::to_string(&item).map_err(|e| e.to_string())?
-                    ],
-                )
-                .map_err(|e| e.to_string())?;
-            }
-            tx.execute(
-                "INSERT INTO metadata(key,value) VALUES(?1,'1')",
-                [lens_batch],
-            )
-            .map_err(|e| e.to_string())?;
-            tx.commit().map_err(|e| e.to_string())?;
-        }
+        connection
+            .execute_batch("PRAGMA journal_mode=WAL;")
+            .map_err(db_error)?;
+        Self::migrate(&mut connection, version)?;
         Ok(Self {
             connection,
             directory: directory.to_path_buf(),
@@ -117,16 +49,100 @@ impl Store {
             pending_import: None,
         })
     }
+
+    // 首装时减少与 WebView2 争用磁盘。只有内置资料进入内存库，用户库始终按原路径打开。
+    #[cfg(windows)]
+    fn seed_new_database(directory: &Path, path: &Path) -> Result<()> {
+        use std::io::{ErrorKind, Write};
+        for suffix in ["-wal", "-shm", "-journal"] {
+            if directory
+                .join(format!("visionselect.sqlite{suffix}"))
+                .try_exists()
+                .map_err(db_error)?
+            {
+                return Ok(());
+            }
+        }
+        let mut database = Connection::open_in_memory().map_err(db_error)?;
+        Self::migrate(&mut database, 0)?;
+        let mut file = tempfile::NamedTempFile::new_in(directory).map_err(db_error)?;
+        file.write_all(&database.serialize(rusqlite::MAIN_DB).map_err(db_error)?)
+            .map_err(db_error)?;
+        file.as_file().sync_all().map_err(db_error)?;
+        // 若另一个进程先完成，继续打开它发布的库，绝不替换。
+        match file.persist_noclobber(path) {
+            Ok(_) => Ok(()),
+            Err(e) if e.error.kind() == ErrorKind::AlreadyExists => Ok(()),
+            Err(e) => Err(db_error(e)),
+        }
+    }
+
+    fn migrate(connection: &mut Connection, version: u32) -> Result<()> {
+        // 新库的表、设备、补库标记原子提交。旧库只追加尚未执行的批次。
+        let tx = connection
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(db_error)?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS hardware(id TEXT PRIMARY KEY, kind TEXT NOT NULL, manufacturer TEXT NOT NULL, model TEXT NOT NULL, document TEXT NOT NULL);
+             CREATE INDEX IF NOT EXISTS hardware_kind ON hardware(kind,manufacturer,model);
+             CREATE INDEX IF NOT EXISTS hardware_order ON hardware(kind,manufacturer COLLATE NOCASE,model COLLATE NOCASE,id);
+             CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, name TEXT NOT NULL, document TEXT NOT NULL, updated_at TEXT NOT NULL);
+             CREATE INDEX IF NOT EXISTS projects_recent ON projects(updated_at DESC,id);
+             CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY, value TEXT);"
+        ).map_err(db_error)?;
+        if version == 0 {
+            tx.pragma_update(None, "user_version", 1)
+                .map_err(db_error)?;
+        }
+        let applied = tx
+            .prepare("SELECT key FROM metadata")
+            .map_err(db_error)?
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(db_error)?
+            .collect::<rusqlite::Result<HashSet<_>>>()
+            .map_err(db_error)?;
+        let fresh = !applied.contains("seeded");
+        if fresh {
+            for item in catalog::built_in()? {
+                upsert(&tx, &item)?;
+            }
+            tx.execute("INSERT INTO metadata VALUES('seeded','1')", [])
+                .map_err(db_error)?;
+        }
+        for &(key, load) in catalog::BATCHES {
+            if applied.contains(key) {
+                continue;
+            }
+            if !fresh {
+                let mut insert=tx.prepare_cached("INSERT OR IGNORE INTO hardware(id,kind,manufacturer,model,document) VALUES(?1,?2,?3,?4,?5)").map_err(db_error)?;
+                for item in load()? {
+                    insert
+                        .execute(params![
+                            item.id,
+                            item.kind.key(),
+                            item.manufacturer,
+                            item.model,
+                            serde_json::to_string(&item).map_err(db_error)?
+                        ])
+                        .map_err(db_error)?;
+                }
+            }
+            tx.execute("INSERT INTO metadata VALUES(?1,'1')", [key])
+                .map_err(db_error)?;
+        }
+        tx.commit().map_err(db_error)
+    }
     pub fn dispatch(&mut self, operation: &str, payload: Value) -> Result<Value> {
         if let Some(result) = Self::compute(operation, &payload) {
             return result;
         }
         match operation {
             "bootstrap" => {
+                // 并行导入或恢复时，四类计数和方案摘要须属于同一份快照。
+                let snapshot = self.connection.unchecked_transaction().map_err(db_error)?;
                 let mut counts = BTreeMap::new();
                 for kind in Kind::ALL {
-                    let count: u32 = self
-                        .connection
+                    let count: u32 = snapshot
                         .query_row(
                             "SELECT COUNT(*) FROM hardware WHERE kind=?1",
                             [kind.key()],
@@ -135,10 +151,18 @@ impl Store {
                         .map_err(|e| e.to_string())?;
                     counts.insert(kind.key(), count);
                 }
-                Ok(
-                    json!({"counts":counts,"projects":self.projects()?,"default_project":Project::default(),"data_directory":self.directory}),
-                )
+                let mut result = self.project_summary(&payload)?;
+                snapshot.commit().map_err(db_error)?;
+                result["counts"] = json!(counts);
+                let project = Project::default();
+                if payload["evaluate_default"] == true {
+                    result["default_evaluation"] = json!(engine::evaluate(&project)?);
+                }
+                result["default_project"] = json!(project);
+                result["data_directory"] = json!(self.directory);
+                Ok(result)
             }
+            "project_page" => self.project_page(&payload),
             "catalog" => self.query(&payload),
             "save_project" => {
                 let project = parse_project(&payload["project"])?;
@@ -163,7 +187,9 @@ impl Store {
                 if changed == 0 {
                     return Err("该方案已在其他窗口修改或删除。请另存副本或重新打开。".into());
                 }
-                Ok(json!({"projects":self.projects()?,"saved_at":saved}))
+                let mut result = self.project_summary(&payload)?;
+                result["saved_at"] = json!(saved);
+                Ok(result)
             }
             "load_project" | "load_versioned" => {
                 let id = payload["id"].as_str().ok_or("缺少方案标识")?;
@@ -176,6 +202,9 @@ impl Store {
                     )
                     .optional()
                     .map_err(|e| e.to_string())?;
+                if body.is_none() && payload["optional"] == true {
+                    return Ok(Value::Null);
+                }
                 let (body, revision) = body.ok_or("方案不存在")?;
                 let project: Project = serde_json::from_str(&body).map_err(|e| e.to_string())?;
                 project.validate()?;
@@ -196,7 +225,7 @@ impl Store {
                 if changed == 0 {
                     return Err("该方案已在其他窗口修改或删除，请刷新列表。".into());
                 }
-                Ok(json!({"projects":self.projects()?}))
+                self.project_summary(&payload)
             }
             "import_project" => {
                 let content = payload["content"].as_str().ok_or("缺少方案内容")?;
@@ -209,21 +238,24 @@ impl Store {
                 project.validate()?;
                 // 导入副本获得新标识，不覆盖本机已有方案。
                 project.id = uuid::Uuid::new_v4().to_string();
-                self.save(&project)?;
-                Ok(json!({"project":project,"projects":self.projects()?}))
+                let saved = self.save_with_time(&project)?;
+                let mut result = self.project_summary(&payload)?;
+                result["project"] = json!(project);
+                result["saved_at"] = json!(saved);
+                Ok(result)
             }
             "list_backups" => self.backups(),
             "restore_backup" => self.restore(&payload),
             "prune_backups" => self.prune(&payload),
             "import_preview" => self.preview(&payload),
-            "table_import_inspect" => crate::table_import::inspect(&payload),
+
             "table_import_fields" => {
                 let kind: Kind = serde_json::from_value(payload["kind"].clone())
                     .map_err(|_| "请选择硬件分类")?;
                 serde_json::to_value(crate::table_import::fields(kind)).map_err(|e| e.to_string())
             }
             "table_import_preview" => self.preview_table(&payload),
-            "import_commit" => self.commit(&payload),
+            "import_commit" => self.commit(&payload, |_, _, _| {}),
             _ => Err("未知操作".into()),
         }
     }
@@ -231,6 +263,7 @@ impl Store {
     pub fn compute(operation: &str, payload: &Value) -> Option<Result<Value>> {
         let result = || -> Result<Value> {
             match operation {
+                "table_import_inspect" => crate::table_import::inspect(payload),
                 "calculate_2d" => {
                     let input: calculator::CalculationInput =
                         serde_json::from_value(payload["input"].clone())
@@ -255,7 +288,9 @@ impl Store {
             }
         };
         match operation {
-            "evaluate" | "calculate_2d" | "export_project" | "report" => Some(result()),
+            "table_import_inspect" | "evaluate" | "calculate_2d" | "export_project" | "report" => {
+                Some(result())
+            }
             _ => None,
         }
     }
@@ -264,14 +299,21 @@ impl Store {
             .connection
             .prepare("SELECT id,name,updated_at FROM projects ORDER BY updated_at DESC,id")
             .map_err(|e| e.to_string())?;
-        statement.query_map([],|row| Ok(json!({"id":row.get::<_,String>(0)?,"name":row.get::<_,String>(1)?,"updated_at":row.get::<_,String>(2)?})))
-            .map_err(|e|e.to_string())?.map(|r|r.map_err(|e|e.to_string())).collect()
+        statement
+            .query_map([], projects::project_row)
+            .map_err(|e| e.to_string())?
+            .map(|r| r.map_err(|e| e.to_string()))
+            .collect()
     }
     pub fn save(&mut self, project: &Project) -> Result<()> {
+        self.save_with_time(project).map(|_| ())
+    }
+    fn save_with_time(&mut self, project: &Project) -> Result<String> {
+        let saved = Utc::now().to_rfc3339();
         project.validate()?;
         self.connection.execute("INSERT INTO projects(id,name,document,updated_at) VALUES(?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET name=excluded.name,document=excluded.document,updated_at=excluded.updated_at",
-            params![project.id, project.name, serde_json::to_string(project).map_err(|e|e.to_string())?, Utc::now().to_rfc3339()]).map_err(|e|e.to_string())?;
-        Ok(())
+            params![project.id, project.name, serde_json::to_string(project).map_err(|e|e.to_string())?, saved]).map_err(db_error)?;
+        Ok(saved)
     }
     fn data_version(&self) -> Result<i64> {
         self.connection
@@ -279,8 +321,11 @@ impl Store {
             .map_err(|e| e.to_string())
     }
 }
+fn db_error(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
 fn upsert(connection: &Connection, item: &Hardware) -> Result<()> {
-    connection.execute("INSERT INTO hardware(id,kind,manufacturer,model,document) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET manufacturer=excluded.manufacturer,model=excluded.model,document=excluded.document",
+    connection.prepare_cached("INSERT INTO hardware(id,kind,manufacturer,model,document) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET manufacturer=excluded.manufacturer,model=excluded.model,document=excluded.document").map_err(db_error)?.execute(
         params![item.id,item.kind.key(),item.manufacturer,item.model,serde_json::to_string(item).map_err(|e|e.to_string())?]).map_err(|e|e.to_string())?;
     Ok(())
 }

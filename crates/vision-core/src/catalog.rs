@@ -91,23 +91,28 @@ pub fn parse_three_d(content: &str, origin: &str) -> Result<Vec<Hardware>> {
     }
     Ok(items)
 }
+type BatchLoader = fn() -> Result<Vec<Hardware>>;
+pub(crate) const BATCHES: &[(&str, BatchLoader)] = &[
+    ("builtin_canrill_lenses_20260928", canrill_lenses),
+    ("builtin_mvotem_lenses_20260928", mvotem_lenses),
+    ("builtin_guiguang_lenses_20260928", guiguang_lenses),
+    ("builtin_verified_cameras_20260928", verified_cameras),
+    ("builtin_verified_three_d_20260928", verified_three_d),
+    ("builtin_hikrobot_cameras_20260928", hikrobot_cameras),
+    ("builtin_daheng_cameras_20260928", daheng_cameras),
+];
+
 pub fn built_in() -> Result<Vec<Hardware>> {
     let mut items = parse_csv(
         Kind::Camera,
         include_str!("../../../resources/data/cameras.csv"),
         "内置资料",
     )?;
-    items.extend(verified_cameras()?);
-    items.extend(hikrobot_cameras()?);
-    items.extend(daheng_cameras()?);
     items.extend(parse_csv(
         Kind::Lens,
         include_str!("../../../resources/data/lenses.csv"),
         "内置资料",
     )?);
-    items.extend(canrill_lenses()?);
-    items.extend(mvotem_lenses()?);
-    items.extend(guiguang_lenses()?);
     items.extend(parse_csv(
         Kind::Light,
         include_str!("../../../resources/data/lights.csv"),
@@ -117,7 +122,9 @@ pub fn built_in() -> Result<Vec<Hardware>> {
         include_str!("../../../resources/data/three_d_cameras.json"),
         "内置资料",
     )?);
-    items.extend(verified_three_d()?);
+    for (_, load) in BATCHES {
+        items.extend(load()?);
+    }
     for item in &mut items {
         crate::catalog_corrections::apply(item);
     }

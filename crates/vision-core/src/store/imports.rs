@@ -6,7 +6,7 @@ impl Store {
         let (items, errors) = crate::table_import::parse(payload)?;
         self.merge(payload, items, errors, version)
     }
-    fn merge(
+    pub(super) fn merge(
         &mut self,
         payload: &Value,
         items: Vec<(usize, Hardware)>,
@@ -20,14 +20,13 @@ impl Store {
         let mut pending = Vec::new();
         let mut rows = Vec::new();
         let (mut added, mut updated, mut skipped, mut unchanged) = (0, 0, 0, 0);
+        let mut lookup = self
+            .connection
+            .prepare_cached("SELECT document FROM hardware WHERE id=?1")
+            .map_err(db_error)?;
         for (row, incoming) in items {
-            let body: Option<String> = self
-                .connection
-                .query_row(
-                    "SELECT document FROM hardware WHERE id=?1",
-                    [&incoming.id],
-                    |r| r.get(0),
-                )
+            let body: Option<String> = lookup
+                .query_row([&incoming.id], |r| r.get(0))
                 .optional()
                 .map_err(|e| e.to_string())?;
             let original = body
@@ -165,7 +164,11 @@ impl Store {
         }
         Ok(result)
     }
-    pub(super) fn commit(&mut self, payload: &Value) -> Result<Value> {
+    pub(super) fn commit(
+        &mut self,
+        payload: &Value,
+        progress: impl Fn(&str, usize, usize),
+    ) -> Result<Value> {
         let token = payload["token"].as_str().ok_or("缺少导入预览标识")?;
         let (expected, items, version) = self.pending_import.as_ref().ok_or("请重新预览后导入")?;
         if token != expected {
@@ -175,6 +178,7 @@ impl Store {
             self.pending_import = None;
             return Ok(json!({"imported":0,"backup":null}));
         }
+        progress("backup", 0, items.len());
         let backup = self.snapshot("导入前备份")?;
         let tx = self
             .connection
@@ -186,12 +190,18 @@ impl Store {
         if *version != current {
             return Err("资料库已更新，请重新预览".into());
         }
-        for item in items {
+        let mut changed = HashSet::new();
+        for (i, item) in items.iter().enumerate() {
+            if i % 256 == 0 {
+                progress("writing", i, items.len());
+            }
             upsert(&tx, item)?;
+            changed.insert(item.kind);
         }
+        progress("committing", items.len(), items.len());
         tx.commit().map_err(|e| e.to_string())?;
         let count = items.len();
-        self.indexes.clear();
+        self.indexes.retain(|kind, _| !changed.contains(kind));
         self.pending_import = None;
         Ok(json!({"imported":count,"backup":backup}))
     }

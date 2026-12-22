@@ -1889,33 +1889,90 @@ select {
   margin-top: 5px;
 }
 .boot-screen {
-  height: 100vh;
+  height: 100dvh;
+  overflow: auto;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   flex-direction: column;
   gap: 20px;
   color: var(--text);
   text-align: center;
-  padding: 30px;
+  padding: 18px;
 }
-.boot-screen img {
-  width: 56px;
-  height: 56px;
+.boot-brand {
+  flex: none;
+  position: relative;
+  width: min(100%, 320px);
 }
-.boot-screen h1 {
-  font-size: 25px;
+.boot-brand img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.boot-brand::before,
+.boot-brand::after {
+  content: "";
+  position: absolute;
+  left: 25%;
+  top: 83.93%;
+  width: 50%;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--divider);
+}
+.boot-brand::after {
+  width: 15%;
+  background: var(--accent-line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .boot-brand::after {
+    animation: loading-sweep 1.2s ease-in-out infinite alternate;
+  }
+}
+@keyframes loading-sweep {
+  to {
+    transform: translateX(233.333%);
+  }
+}
+.boot-hint span {
+  display: inline-block;
+}
+.boot-recovery {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 440px;
+  padding: clamp(20px, 5vw, 32px);
+  background: var(--surface);
+  border: 1px solid var(--panel-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-panel);
+}
+.boot-recovery h1 {
+  font-size: 21px;
   color: var(--ink);
 }
 .boot-screen p {
   font-size: 13px;
   line-height: 1.8;
-  max-width: 560px;
   overflow-wrap: anywhere;
+  margin: 0;
+}
+.boot-recovery p[role="alert"] {
+  color: var(--danger);
+  font-weight: 600;
+}
+.boot-recovery button {
+  width: 100%;
+  min-height: 42px;
+  white-space: normal;
 }
 .boot-screen .boot-hint {
   color: var(--muted);
   max-width: 320px;
+  text-wrap: balance;
 }
 @media (min-width: 1600px) {
   .workspace-grid {
@@ -2684,11 +2741,10 @@ select {
 @media (prefers-reduced-motion: no-preference) {
   /* 页面和弹窗不加 transform，确保筛选浮层始终使用视口坐标定位。 */
   .workbench,
-  .page {
+  .page:not(.calculator-page) {
     animation: region-reveal var(--motion-fast) var(--ease-out);
   }
   .parameter-body,
-  .calculation-layout,
   .check-item[open] .check-details {
     animation: content-reveal var(--motion-fast) var(--ease-out);
   }
@@ -3346,4 +3402,22 @@ select {
 }
 .calculation-results .calculation-next {
   white-space: normal;
+}
+
+.project-pagination {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.project-pagination span {
+  margin-right: auto;
+}
+@media (max-width: 480px) {
+  .project-pagination span {
+    width: 100%;
+  }
 }

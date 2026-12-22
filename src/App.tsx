@@ -1,5 +1,9 @@
+import { StartupDetails, finishStartup } from "./StartupDetails";
+import { useDraftQueue } from "./useDraftQueue";
+import { ProjectList } from "./components/ProjectList";
+import { useInputDelay } from "./useInputDelay";
 import { onBackButtonPress } from "@tauri-apps/api/app";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { isAndroidApp, isDesktopApp } from "./platform";
 import {
@@ -18,9 +22,7 @@ import {
   MoreHorizontal,
   Plus,
   Save,
-  Search,
   Settings2,
-  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -35,7 +37,6 @@ import {
   type Hardware,
   type Kind,
   type Project,
-  type SavedProject,
 } from "./types";
 import { HardwareLibrary } from "./components/HardwareLibrary";
 import { Workbench } from "./components/Workbench";
@@ -47,7 +48,42 @@ import { ThemePicker } from "./components/ThemePicker";
 
 import { DRAFT_KEY, writeDraft } from "./drafts";
 import { Recovery } from "./components/Recovery";
+function LoadingScreen() {
+  // Windows 的提示在 WebView2 建立前已经显示，避免页面再叠一层。
+  const [showCard, setShowCard] = useState(
+    () => !isDesktopApp() || !/Windows/i.test(navigator.userAgent),
+  );
+  useEffect(() => {
+    if (showCard) return;
+    const fallback = window.setTimeout(() => setShowCard(true), 12000);
+    return () => clearTimeout(fallback);
+  }, [showCard]);
+  return (
+    <div className="boot-screen" role="status">
+      <span className="visually-hidden">
+        VisionSelect 正在加载机器视觉选型工作台
+      </span>
+      {showCard && (
+        <>
+          <div className="boot-brand">
+            <img src="/startup.svg" alt="" width="320" height="224" />
+          </div>
+          {isTauri() && (
+            <p className="boot-hint">
+              <span>首次启动需要初始化本地硬件资料，</span>
+              <span>请稍候，无需联网。</span>
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
+  const queueDraft = useDraftQueue();
+  const requestDelay = useRef(0);
+  const { captureInput, takeDelay } = useInputDelay();
   const appearance = useTheme();
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
   const [project, setProject] = useState<Project | null>(null);
@@ -69,7 +105,13 @@ export default function App() {
     value: Evaluation;
   } | null>(null);
   const evaluation =
-    result?.project === project ? (result?.value ?? null) : null;
+    result &&
+    project &&
+    result.project.mode === project.mode &&
+    result.project.parameters === project.parameters &&
+    result.project.hardware === project.hardware
+      ? result.value
+      : null;
   const validInputs = useRef<{
     id: string;
     parameters: Project["parameters"];
@@ -91,10 +133,14 @@ export default function App() {
     confirmLabel: string;
     action: () => void;
   } | null>(null);
-  const [projectSearch, setProjectSearch] = useState("");
+
   const input = useRef<HTMLInputElement>(null);
   const closeAllowed = useRef(false);
-  const dirty = project !== null && projectSignature(project) !== savedBody;
+  const signature = useMemo(
+    () => project && projectSignature(project),
+    [project],
+  );
+  const dirty = signature !== null && signature !== savedBody;
   const androidBack = useRef<() => void>(() => {});
   androidBack.current = () => {
     const dialogs =
@@ -121,6 +167,7 @@ export default function App() {
         ? "当前修改尚未保存到方案库。建议先保存方案再退出。"
         : "已保存的方案保留在本机，可随时继续。",
       action: () => {
+        window.dispatchEvent(new Event("visionselect-flush"));
         void invoke("close_mobile_app").catch((e) =>
           setNotice({ text: errorText(e), error: true }),
         );
@@ -156,24 +203,34 @@ export default function App() {
     [],
   );
   async function refresh() {
-    const data = await request<Bootstrap>("bootstrap");
+    const data = await request<Bootstrap>("bootstrap", { compact: true });
     setBootstrap(data);
     return data;
   }
   useEffect(() => {
+    if (connectionError || calculationError || validation || evaluation)
+      finishStartup(Boolean(evaluation));
+  }, [connectionError, calculationError, validation, evaluation]);
+
+  useEffect(() => {
     let current = true;
-    request<Bootstrap>("bootstrap")
+    let parsed: (Project & { _revision?: string | null }) | null = null;
+    try {
+      const text = localStorage.getItem(DRAFT_KEY);
+      if (text) parsed = JSON.parse(text);
+    } catch {
+      /* 无法解析的草稿会由 writeDraft 保留到历史。 */
+    }
+    request<Bootstrap>("bootstrap", {
+      compact: true,
+      evaluate_default: !parsed,
+    })
       .then(async (data) => {
+        if (!current) return;
+        let restored: Evaluation | null = null;
         let draft: Project | null = null;
         let saved = projectSignature(data.default_project);
         let rev: string | null = null;
-        let parsed: (Project & { _revision?: string | null }) | null = null;
-        try {
-          const text = localStorage.getItem(DRAFT_KEY);
-          if (text) parsed = JSON.parse(text);
-        } catch {
-          /* 无法解析的草稿会由 writeDraft 保留到历史。 */
-        }
         if (
           parsed?.parameters &&
           Array.isArray(parsed.hardware) &&
@@ -182,21 +239,21 @@ export default function App() {
           !inputError(parsed.parameters)
         ) {
           const { _revision, ...candidate } = parsed;
-          await request("evaluate", { project: candidate });
+          const [evaluation, loaded] = await Promise.all([
+            request<Evaluation>("evaluate", { project: candidate }),
+            request<{ project: Project; revision: string } | null>(
+              "load_versioned",
+              { id: candidate.id, optional: true },
+            ),
+          ]);
+          restored = evaluation;
           draft = candidate;
-          if (data.projects.some((p) => p.id === candidate.id)) {
-            const loaded = await request<{
-              project: Project;
-              revision: string;
-            }>("load_versioned", { id: candidate.id });
+          if (loaded) {
             saved = projectSignature(loaded.project);
             rev =
-              _revision === undefined
-                ? saved === projectSignature(candidate)
-                  ? loaded.revision
-                  : null
-                : _revision;
-            if (saved === projectSignature(candidate)) rev = loaded.revision;
+              saved === projectSignature(candidate)
+                ? loaded.revision
+                : (_revision ?? null);
           } else {
             saved = projectSignature({
               ...data.default_project,
@@ -206,6 +263,12 @@ export default function App() {
           }
         }
         if (!current) return;
+        if (draft && restored) setResult({ project: draft, value: restored });
+        else if (!draft && data.default_evaluation)
+          setResult({
+            project: data.default_project,
+            value: data.default_evaluation,
+          });
         setRevision(rev);
         setBootstrap(data);
         setProject(draft ?? data.default_project);
@@ -221,22 +284,37 @@ export default function App() {
     };
   }, [notify]);
   useEffect(() => {
+    const delay = takeDelay();
+    requestDelay.current = delay;
     if (!project) return;
     if (!validation) {
-      try {
-        writeDraft(project, revision);
-      } catch {
-        notify("本地草稿存储不可用，请及时保存方案。", true);
-      }
+      queueDraft(
+        JSON.stringify([project.id, revision]),
+        () => {
+          try {
+            writeDraft(project, revision);
+          } catch {
+            notify("本地草稿存储不可用，请及时保存方案。", true);
+          }
+        },
+        delay > 0,
+      );
     }
+  }, [project, validation, revision, notify, queueDraft, takeDelay]);
+  useEffect(() => {
+    if (!project) return;
     let current = true;
     if (validation) {
       setResult(null);
       setPending(false);
       return;
     }
-    setPending(true);
     setCalculationError("");
+    if (evaluation) {
+      setPending(false);
+      return;
+    }
+    setPending(true);
     const timeout = setTimeout(() => {
       request<Evaluation>("evaluate", { project })
         .then((result) => {
@@ -251,12 +329,12 @@ export default function App() {
         .finally(() => {
           if (current) setPending(false);
         });
-    }, 100);
+    }, requestDelay.current);
     return () => {
       current = false;
       clearTimeout(timeout);
     };
-  }, [project, validation, notify, revision]);
+  }, [project, validation, evaluation]);
   useEffect(() => {
     // 桌面关闭由 Tauri 统一处理，避免浏览器卸载提示再次拦截已确认的关闭。
     if (isTauri()) return;
@@ -277,6 +355,7 @@ export default function App() {
       const { getCurrentWindow } = await import("@tauri-apps/api/window");
       const release = await getCurrentWindow().onCloseRequested(
         async (event) => {
+          window.dispatchEvent(new Event("visionselect-flush"));
           if (!dirty || closeAllowed.current) return;
           event.preventDefault();
           setConfirm({
@@ -320,13 +399,16 @@ export default function App() {
     const snapshot = copy ? { ...project, id: crypto.randomUUID() } : project;
     try {
       const result = await request<{
-        projects: SavedProject[];
+        project_count: number;
         saved_at: string;
       }>("save_project", {
+        compact: true,
         project: snapshot,
         revision: copy ? null : revision,
       });
-      setBootstrap((b) => (b ? { ...b, projects: result.projects } : b));
+      setBootstrap((b) =>
+        b ? { ...b, project_count: result.project_count } : b,
+      );
       if (currentId.current !== project.id) return;
       setConflict(false);
       if (copy)
@@ -367,16 +449,16 @@ export default function App() {
       const content = await file.text();
       const result = await request<{
         project: Project;
-        projects: SavedProject[];
-      }>("import_project", { content });
-      setRevision(
-        result.projects.find((p) => p.id === result.project.id)?.updated_at ??
-          null,
-      );
+        project_count: number;
+        saved_at: string;
+      }>("import_project", { content, compact: true });
+      setRevision(result.saved_at);
       setConflict(false);
       setProject(result.project);
       setSavedBody(projectSignature(result.project));
-      setBootstrap((b) => (b ? { ...b, projects: result.projects } : b));
+      setBootstrap((b) =>
+        b ? { ...b, project_count: result.project_count } : b,
+      );
       setRoute("workspace");
       notify("已导入为独立方案，不覆盖已有方案。");
     } catch (e) {
@@ -428,59 +510,47 @@ export default function App() {
       notify(errorText(e), true);
     }
   }
-  if (!bootstrap || !project)
+  if (!bootstrap || !project) {
+    if (!connectionError) return <LoadingScreen />;
     return (
       <div className="boot-screen">
-        <img src="/brand.svg" alt="" />
-        <h1>VisionSelect</h1>
-        {connectionError ? (
-          <>
-            <p role="alert">{connectionError}</p>
-            <p>
-              {isAndroidApp()
-                ? "本地数据尚未就绪。若正在初始化，请稍后重新连接；若提示初始化失败，请重新启动应用。"
-                : isDesktopApp()
-                  ? "本地数据尚未就绪，请稍后重新连接；若提示初始化失败，请重新启动应用。"
-                  : "请确认 Rust API 已启动，然后重新连接。"}
-            </p>
-            <button className="primary" onClick={() => location.reload()}>
-              重新连接
-            </button>
-            <button
-              className="secondary"
-              onClick={async () => {
-                try {
-                  const b = await request<Bootstrap>("bootstrap");
-                  const raw = localStorage.getItem(DRAFT_KEY);
-                  if (raw) localStorage.setItem(DRAFT_KEY + ".rescue", raw);
-                  setBootstrap(b);
-                  setProject(b.default_project);
-                  setSavedBody(projectSignature(b.default_project));
-                } catch (error) {
-                  setConnectionError(errorText(error));
-                }
-              }}
-            >
-              保留原草稿并新建空白方案
-            </button>
-          </>
-        ) : (
-          <>
-            <LoaderCircle className="spin" size={22} />
-            <p>准备你的工程工作台…</p>
-            {isTauri() && (
-              <p className="boot-hint">
-                首次启动需要初始化本地硬件资料，请稍候，无需联网。
-              </p>
-            )}
-          </>
-        )}
+        <div className="boot-recovery">
+          <img src="/brand.svg" alt="" width="44" height="44" />
+          <h1>工作台暂未就绪</h1>
+          <p role="alert">{connectionError}</p>
+          <p>
+            {isTauri()
+              ? "若提示初始化失败，请重新启动应用。"
+              : "请确认 Rust API 已启动，然后重新连接。"}
+          </p>
+          <button className="primary" onClick={() => location.reload()}>
+            重新连接
+          </button>
+          <button
+            className="secondary"
+            onClick={async () => {
+              try {
+                const b = await request<Bootstrap>("bootstrap", {
+                  compact: true,
+                });
+                const raw = localStorage.getItem(DRAFT_KEY);
+                if (raw) localStorage.setItem(DRAFT_KEY + ".rescue", raw);
+                setBootstrap(b);
+                setProject(b.default_project);
+                setSavedBody(projectSignature(b.default_project));
+              } catch (error) {
+                setConnectionError(errorText(error));
+              }
+            }}
+          >
+            保留原草稿并新建空白方案
+          </button>
+        </div>
       </div>
     );
+  }
   const total = Object.values(bootstrap.counts).reduce((a, b) => a + b, 0);
-  const projects = bootstrap.projects.filter((p) =>
-    p.name.toLowerCase().includes(projectSearch.toLowerCase()),
-  );
+
   return (
     <div className="application">
       <aside className="sidebar">
@@ -529,7 +599,7 @@ export default function App() {
               <item.icon size={18} strokeWidth={1.7} />
               <span>{item.title}</span>
               {item.route === "projects" && (
-                <small>{bootstrap.projects.length}</small>
+                <small>{bootstrap.project_count}</small>
               )}
             </button>
           ))}
@@ -555,7 +625,10 @@ export default function App() {
           </button>
         </div>
       </aside>
-      <main className="main-shell">
+      <main
+        className="main-shell"
+        onInputCapture={route === "workspace" ? captureInput : undefined}
+      >
         <header className="mobile-header">
           <div>
             <strong>
@@ -620,11 +693,7 @@ export default function App() {
                 }
               />
               <span className={"save-state" + (dirty ? " dirty" : "")}>
-                {dirty
-                  ? "未保存"
-                  : bootstrap.projects.some((p) => p.id === project.id)
-                    ? "已保存"
-                    : "草稿"}
+                {dirty ? "未保存" : revision && !conflict ? "已保存" : "草稿"}
               </span>
             </div>
           )}
@@ -810,87 +879,33 @@ export default function App() {
             >
               备份与恢复
             </button>
-            <label className="search-box project-search">
-              <Search size={17} />
-              <input
-                value={projectSearch}
-                onChange={(e) => setProjectSearch(e.target.value)}
-                placeholder="搜索方案名称…"
-                aria-label="搜索方案"
-              />
-            </label>
-            <div className="project-grid">
-              {projects.map((p) => (
-                <article className="project-card" key={p.id}>
-                  <div>
-                    <span className="project-card-icon">
-                      <FolderClosed size={21} />
-                    </span>
-                    <button
-                      className="icon-button"
-                      aria-label={"删除方案 " + p.name}
-                      onClick={() =>
-                        setConfirm({
-                          title: "删除这个已保存方案？",
-                          confirmLabel: "确认删除",
-                          text:
-                            p.name +
-                            " 将从方案库删除。当前工作台与导出文件不受影响。",
-                          action: () => {
-                            void request<{ projects: SavedProject[] }>(
-                              "delete_project",
-                              { id: p.id, revision: p.updated_at },
-                            )
-                              .then((result) =>
-                                setBootstrap({
-                                  ...bootstrap,
-                                  projects: result.projects,
-                                }),
-                              )
-                              .catch((e) => notify(errorText(e), true));
-                          },
-                        })
-                      }
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
-                  <h3>{p.name}</h3>
-                  <p>
-                    更新于{" "}
-                    {new Date(p.updated_at).toLocaleString("zh-CN", {
-                      hour12: false,
-                    })}
-                  </p>
-                  <button
-                    onClick={() =>
-                      guarded("放弃修改并打开", () => void open(p.id))
-                    }
-                  >
-                    继续编辑
-                    <ArrowRight size={16} />
-                  </button>
-                </article>
-              ))}
-            </div>
-            {!projects.length && (
-              <div className="empty-state projects-empty">
-                <FolderClosed size={44} strokeWidth={1} />
-                <h2>
-                  {projectSearch
-                    ? "没有找到这个方案"
-                    : "把你的第一个方案留在这里"}
-                </h2>
-                <p>在工作台组合设备、调整参数，然后点击“保存方案”。</p>
-                <button
-                  className="primary"
-                  onClick={() => setRoute("workspace")}
-                >
-                  前往工作台
-                  <ArrowRight size={16} />
-                </button>
-              </div>
-            )}
+            <ProjectList
+              version={bootstrap}
+              onOpen={(p) => guarded("放弃修改并打开", () => void open(p.id))}
+              onWorkspace={() => setRoute("workspace")}
+              onDelete={(p) =>
+                setConfirm({
+                  title: "删除这个已保存方案？",
+                  confirmLabel: "确认删除",
+                  text:
+                    p.name + " 将从方案库删除。当前工作台与导出文件不受影响。",
+                  action: () => {
+                    void request<{ project_count: number }>("delete_project", {
+                      id: p.id,
+                      revision: p.updated_at,
+                      compact: true,
+                    })
+                      .then((result) => {
+                        setBootstrap((b) =>
+                          b ? { ...b, project_count: result.project_count } : b,
+                        );
+                        if (currentId.current === p.id) setConflict(true);
+                      })
+                      .catch((e) => notify(errorText(e), true));
+                  },
+                })
+              }
+            />
           </div>
         )}
         <footer className="app-footer">
@@ -931,7 +946,10 @@ export default function App() {
           restoreDraft={async (body) => {
             const { _revision, ...rest } = JSON.parse(body);
             const draft = { ...rest, id: crypto.randomUUID() } as Project;
-            await request("evaluate", { project: draft });
+            const value = await request<Evaluation>("evaluate", {
+              project: draft,
+            });
+            setResult({ project: draft, value });
             setProject(draft);
             setRevision(null);
             setConflict(false);
@@ -1091,6 +1109,7 @@ export default function App() {
             <p>
               采样不是测量精度保证。三维的重复精度、分辨率和量程不能相互代替，照明效果需实拍确认。
             </p>
+            <StartupDetails />
             <h3>本地数据目录</h3>
             <code>{bootstrap.data_directory}</code>
             <p>

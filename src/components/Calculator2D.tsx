@@ -1,3 +1,5 @@
+import { useDraftQueue } from "../useDraftQueue";
+import { useInputDelay } from "../useInputDelay";
 import { calculationInput, candidateRanges, lensValues } from "../calculation";
 import {
   sensorFields,
@@ -12,7 +14,7 @@ import {
   type Field,
   type Group,
 } from "./CalculationFields";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCompactLayout } from "../useCompactLayout";
 import {
   ArrowDownToLine,
@@ -224,6 +226,8 @@ export function Calculator2D({
   project: Project;
   onApply: (patch: CalculationPatch) => void;
 }) {
+  const queueDraft = useDraftQueue();
+  const { captureInput, takeDelay } = useInputDelay();
   const [draft, setDraft] = useState(() => {
     try {
       return restoreCalculation(localStorage.getItem(CALCULATION_KEY));
@@ -248,7 +252,7 @@ export function Calculator2D({
   const [mobileView, setMobileView] = useState("inputs");
   const [storageError, setStorageError] = useState(false);
   const active = draft.active;
-  const groupList = groups(draft);
+  const groupList = useMemo(() => groups(draft), [draft]);
   const values = draft[active] as unknown as Record<
     string,
     number | string | null
@@ -282,14 +286,21 @@ export function Calculator2D({
   }, [compact, mobileView]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(CALCULATION_KEY, JSON.stringify(draft));
-      setStorageError(false);
-    } catch {
-      setStorageError(true);
-    }
-  }, [draft]);
+    queueDraft(
+      CALCULATION_KEY,
+      () => {
+        try {
+          localStorage.setItem(CALCULATION_KEY, JSON.stringify(draft));
+          setStorageError(false);
+        } catch {
+          setStorageError(true);
+        }
+      },
+      true,
+    );
+  }, [draft, queueDraft]);
   useEffect(() => {
+    const delay = takeDelay();
     if (invalid || extraError) return;
     let current = true;
     const timeout = setTimeout(() => {
@@ -303,7 +314,7 @@ export function Calculator2D({
         .catch((e) => {
           if (current) setFailure({ input, message: errorText(e) });
         });
-    }, 120);
+    }, delay);
     return () => {
       current = false;
       clearTimeout(timeout);
@@ -477,6 +488,7 @@ export function Calculator2D({
     <div
       ref={pageRef}
       className="page calculator-page"
+      onInputCapture={captureInput}
       data-mobile-view={mobileView}
     >
       <div className="page-title">

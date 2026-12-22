@@ -5,14 +5,11 @@ use axum::{
     routing::{get, post},
 };
 use serde_json::{Value, json};
-use std::{
-    path::PathBuf,
-    sync::{Arc, Mutex},
-};
-use vision_core::store::Store;
+use std::{path::PathBuf, sync::Arc};
+use vision_core::store::{Store, StoreService};
 
 async fn request(
-    State(store): State<Arc<Mutex<Store>>>,
+    State(store): State<Arc<StoreService>>,
     Path(operation): Path<String>,
     headers: HeaderMap,
     Json(payload): Json<Value>,
@@ -28,16 +25,7 @@ async fn request(
             Json(json!({"error":"拒绝非本地开发界面来源"})),
         );
     }
-    let result = tokio::task::spawn_blocking(move || {
-        if let Some(result) = Store::compute(&operation, &payload) {
-            return result;
-        }
-        store
-            .lock()
-            .map_err(|_| "数据访问锁异常".to_string())?
-            .dispatch(&operation, payload)
-    })
-    .await;
+    let result = tokio::task::spawn_blocking(move || store.dispatch(&operation, payload)).await;
     match result {
         Ok(Ok(value)) => (StatusCode::OK, Json(value)),
         Ok(Err(error)) => (StatusCode::BAD_REQUEST, Json(json!({"error":error}))),
@@ -52,7 +40,9 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let directory = std::env::var_os("VISIONSELECT_DATA_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(".codex_tmp/rust-dev-data"));
-    let store = Store::open(&directory).map_err(std::io::Error::other)?;
+    let store = Store::open(&directory)
+        .and_then(StoreService::new)
+        .map_err(std::io::Error::other)?;
     let app = Router::new()
         .route(
             "/api/health",
@@ -60,7 +50,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         )
         .route("/api/{operation}", post(request))
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
-        .with_state(Arc::new(Mutex::new(store)));
+        .with_state(Arc::new(store));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:4318").await?;
     println!("VisionSelect Rust 开发 API：http://127.0.0.1:4318");
     axum::serve(listener, app)

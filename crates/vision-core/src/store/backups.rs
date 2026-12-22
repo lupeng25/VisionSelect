@@ -11,10 +11,44 @@ impl Store {
             "{prefix}-{}.sqlite",
             Utc::now().format("%Y%m%d-%H%M%S-%f")
         ));
-        self.connection
-            .execute("VACUUM INTO ?1", [path.to_string_lossy().as_ref()])
+        self.write_snapshot(&path, 16 * 1024 * 1024)
             .map_err(|e| format!("备份失败，未写入：{e}"))?;
         Ok(path)
+    }
+    fn write_snapshot(&self, path: &Path, memory_limit: u64) -> Result<()> {
+        use std::io::Write;
+        // 小库先在内存整理 WAL 一致快照，再顺序写盘。避免逐页写新文件的开销。
+        // 大库及移动端仍走 SQLite 磁盘路径，限制额外内存。
+        let (bytes, page_size): (u64, u32) = self
+            .connection
+            .query_row(
+                "SELECT page_count * page_size, page_size FROM pragma_page_count, pragma_page_size",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(err)?;
+        let mut file = tempfile::NamedTempFile::new_in(&self.directory).map_err(err)?;
+        if !cfg!(target_os = "android") && bytes <= memory_limit {
+            let mut copy = Connection::open_in_memory().map_err(err)?;
+            copy.pragma_update(None, "page_size", page_size)
+                .map_err(err)?;
+            let step = rusqlite::backup::Backup::new(&self.connection, &mut copy)
+                .and_then(|backup| backup.step(-1))
+                .map_err(err)?;
+            if !matches!(step, rusqlite::backup::StepResult::Done) {
+                return Err("数据库正忙，请重新尝试备份".into());
+            }
+            copy.execute_batch("VACUUM").map_err(err)?;
+            file.write_all(&copy.serialize(rusqlite::MAIN_DB).map_err(err)?)
+                .map_err(err)?;
+        } else {
+            self.connection
+                .execute("VACUUM INTO ?1", [file.path().to_string_lossy().as_ref()])
+                .map_err(err)?;
+        }
+        file.as_file().sync_all().map_err(err)?;
+        file.persist_noclobber(path).map_err(err)?;
+        Ok(())
     }
     fn files(&self) -> Result<Vec<(String, String, u64)>> {
         let mut files = vec![];
@@ -158,5 +192,34 @@ impl Store {
         self.indexes.clear();
         self.pending_import = None;
         Ok(json!({"backup":backup,"restored":count}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn both_snapshot_paths_include_committed_wal_and_never_replace_existing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        let project = Project::default();
+        store.save(&project).unwrap();
+        for limit in [0, 16 * 1024 * 1024] {
+            let path = dir.path().join(format!("test-{limit}.sqlite"));
+            store.write_snapshot(&path, limit).unwrap();
+            let db = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+            assert_eq!(
+                db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+                    .unwrap(),
+                "ok"
+            );
+            assert_eq!(
+                db.query_row("SELECT id FROM projects", [], |r| r.get::<_, String>(0))
+                    .unwrap(),
+                project.id
+            );
+            drop(db);
+            assert!(store.write_snapshot(&path, limit).is_err());
+        }
     }
 }

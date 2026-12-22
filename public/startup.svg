@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="224" viewBox="0 0 320 224">
+  <title>VisionSelect</title>
+  <style>
+    text { fill: #f4f7fe; font: 600 32px "Segoe UI", system-ui, sans-serif; letter-spacing: -0.8px }
+    @media (prefers-color-scheme: light) { text { fill: #182743 } }
+  </style>
+  <defs>
+    <linearGradient id="left" x1="0" y1="0" x2=".6" y2="1">
+      <stop stop-color="#b8e1ff"/><stop offset="1" stop-color="#5683ff"/>
+    </linearGradient>
+    <linearGradient id="right" x1=".8" y1="0" x2=".3" y2="1">
+      <stop stop-color="#83caff"/><stop offset=".7" stop-color="#497bfb"/><stop offset="1" stop-color="#3155cf"/>
+    </linearGradient>
+    <radialGradient id="dot" cx=".34" cy=".2" r=".82">
+      <stop stop-color="#d5f6ff"/><stop offset="1" stop-color="#72baff"/>
+    </radialGradient>
+  </defs>
+  <g transform="translate(160 30)">
+    <path d="M-45 0H-24L9 76H-9Z" fill="url(#left)"/>
+    <path d="M45 0H24L-9 76H9Z" fill="url(#right)"/>
+    <path d="M0 55L-9 76L-13 67.56Z" fill="#3255b4" opacity=".52"/>
+    <circle r="7.5" cy="6" fill="url(#dot)"/>
+  </g>
+  <text x="160" y="155" text-anchor="middle">VisionSelect</text>
+</svg>

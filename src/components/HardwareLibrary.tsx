@@ -1,3 +1,5 @@
+import { ImportProgress } from "./ImportProgress";
+import { useInputDelay } from "../useInputDelay";
 import {
   useCallback,
   useEffect,
@@ -144,6 +146,7 @@ export function HardwareLibrary({
   const [importing, setImporting] = useState(false);
   const [tableFile, setTableFile] = useState<File | null>(null);
   const [importEntry, setImportEntry] = useState(false);
+  const { captureInput, takeDelay } = useInputDelay();
   const tableScroll = useRef<HTMLDivElement>(null);
   const listPosition = useRef(0);
   function selectHardware(item: Hardware) {
@@ -193,6 +196,7 @@ export function HardwareLibrary({
   const setBrand = (value: string) => changeFilters({ manufacturer: value });
   useEffect(() => {
     let current = true;
+    const delay = takeDelay();
     setFetching(!filterError);
     setSelected(null);
     setError("");
@@ -222,7 +226,7 @@ export function HardwareLibrary({
         .finally(() => {
           if (current) setFetching(false);
         });
-    }, 130);
+    }, delay);
     return () => {
       current = false;
       clearTimeout(timeout);
@@ -298,7 +302,10 @@ export function HardwareLibrary({
     }
   }
   return (
-    <div className={"library" + (selected ? " is-detail" : "")}>
+    <div
+      className={"library" + (selected ? " is-detail" : "")}
+      onInputCapture={captureInput}
+    >
       {importNotice && (
         <div
           className={"notice " + (importNotice.error ? "error" : "")}
@@ -456,7 +463,11 @@ export function HardwareLibrary({
               条。提交前自动备份，当前方案快照不变。
             </span>
           </div>
-          <button className="secondary small" onClick={() => setPreview(null)}>
+          <button
+            className="secondary small"
+            disabled={importing}
+            onClick={() => setPreview(null)}
+          >
             取消
           </button>
           <button
@@ -468,7 +479,7 @@ export function HardwareLibrary({
             }
             onClick={() => void commit()}
           >
-            确认合并
+            {importing ? <ImportProgress /> : "确认合并"}
           </button>
         </div>
       )}

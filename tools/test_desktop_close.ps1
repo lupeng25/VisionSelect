@@ -10,6 +10,21 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public static class VisionSelectCloseProbe {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string title);
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr hwnd);
+    public static IntPtr FindOwned(uint pid, string windowClass) {
+        IntPtr w = IntPtr.Zero;
+        while ((w = FindWindowEx(IntPtr.Zero, w, windowClass, null)) != IntPtr.Zero) {
+            uint owner;
+            GetWindowThreadProcessId(w, out owner);
+            if (owner == pid && IsWindowVisible(w)) return w;
+        }
+        return IntPtr.Zero;
+    }
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 }
@@ -33,10 +48,16 @@ function Wait-Until([scriptblock]$Probe, [string]$Message, [int]$Seconds = 20) {
     throw $Message
 }
 
+# Process.MainWindowHandle 偶尔返回 Tao 的无标题事件窗口。
+function Get-WorkbenchHandle {
+    [VisionSelectCloseProbe]::FindOwned($ownedProcess.Id, "Tauri Window")
+}
+
 function Find-Control([string]$Name, [System.Windows.Automation.ControlType]$Type) {
     $ownedProcess.Refresh()
-    if ($ownedProcess.HasExited -or $ownedProcess.MainWindowHandle -eq [IntPtr]::Zero) { return $null }
-    $root = [System.Windows.Automation.AutomationElement]::FromHandle($ownedProcess.MainWindowHandle)
+    $handle = Get-WorkbenchHandle
+    if ($ownedProcess.HasExited -or $handle -eq [IntPtr]::Zero) { return $null }
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
     if ($null -eq $root) { return $null }
     $nameCondition = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::NameProperty, $Name)
@@ -57,7 +78,7 @@ function Click-Button([string]$Name) {
 function Request-Close {
     $ownedProcess.Refresh()
     if (-not [VisionSelectCloseProbe]::PostMessage(
-        $ownedProcess.MainWindowHandle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) {
+        (Get-WorkbenchHandle), 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) {
         throw "向本次验证窗口发送关闭请求失败"
     }
 }
@@ -89,8 +110,8 @@ try {
             Write-Output "已复现：工作台就绪后发送关闭请求，旧程序仍未退出。"
         } else {
             if ($scenario -eq "未保存确认") {
-                Wait-Until { Find-Control "关闭当前方案？" $null } "关闭未保存方案时没有确认提示" | Out-Null
-                Click-Button "返回"
+                Wait-Until { Find-Control "退出 VisionSelect？" $null } "关闭未保存方案时没有确认提示" | Out-Null
+                Click-Button "取消"
                 Start-Sleep -Milliseconds 200
                 if ($ownedProcess.HasExited) { throw "返回编辑时程序意外退出" }
                 # 模态框会令 WebView2 重建无障碍节点，返回后重新取得输入控件。
@@ -100,8 +121,8 @@ try {
                 $restoredValue = $restoredInput.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
                 if ($restoredValue -ne ("关闭回归-" + $scenario)) { throw "取消关闭后编辑内容发生变化：$restoredValue" }
                 Request-Close
-                Wait-Until { Find-Control "关闭当前方案？" $null } "再次关闭时没有确认提示" | Out-Null
-                Click-Button "继续操作"
+                Wait-Until { Find-Control "退出 VisionSelect？" $null } "再次关闭时没有确认提示" | Out-Null
+                Click-Button "退出应用"
             }
             if (-not $ownedProcess.WaitForExit(8000)) { throw "$scenario：请求关闭后进程未退出" }
             Write-Output "$scenario：实际桌面关闭通过。"
