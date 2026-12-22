@@ -1,3 +1,5 @@
+import { pixelFormats } from "../calculation";
+import { fieldValid } from "../format";
 import { useState } from "react";
 import {
   ArrowDown,
@@ -45,12 +47,7 @@ function FieldInput({
   onChange: (key: keyof Parameters, value: number | null) => void;
 }) {
   const value = parameters[field.key] as number | null;
-  const valid =
-    (value === null && field.key === "scan_distance") ||
-    (typeof value === "number" &&
-      Number.isFinite(value) &&
-      value >= field.min &&
-      value <= (field.max ?? 1e8));
+  const valid = fieldValid(field, parameters);
   return (
     <label className={"parameter-field" + (!valid ? " invalid" : "")}>
       <span>{field.title}</span>
@@ -60,7 +57,21 @@ function FieldInput({
           type="number"
           min={field.min}
           max={field.max ?? 1e8}
-          step={field.step}
+          step="any"
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+            e.preventDefault();
+            const base =
+              value != null && Number.isFinite(value) ? value : field.min;
+            const n = base + (e.key === "ArrowUp" ? 1 : -1) * field.step;
+            onChange(
+              field.key,
+              Math.min(
+                field.max ?? 1e8,
+                Math.max(field.min, Number(n.toPrecision(14))),
+              ),
+            );
+          }}
           value={value !== null && Number.isFinite(value) ? value : ""}
           placeholder={field.key === "scan_distance" ? "未确定" : ""}
           onChange={(e) =>
@@ -507,11 +518,21 @@ export function Workbench({
             </span>
           </div>
           <div className="imaging-card">
-            <Scene
-              project={project}
-              evaluation={pending || validation ? null : evaluation}
-              onParameter={parameter}
-            />
+            {project.mode === "scanning" && !evaluation ? (
+              <div className="scene no-profile">
+                {validation ? "请完成参数输入" : "正在确认设备技术路线…"}
+              </div>
+            ) : evaluation?.checks.some((c) => c.key === "scan_model") ? (
+              <div className="scene no-profile">
+                当前设备未确认适用轮廓扫描。请按技术路线复核成像区域与覆盖范围。
+              </div>
+            ) : (
+              <Scene
+                project={project}
+                evaluation={pending || validation ? null : evaluation}
+                onParameter={parameter}
+              />
+            )}
             <div className="scene-note">
               <CircleHelp size={12} />
               <span>
@@ -528,16 +549,29 @@ export function Workbench({
             {(
               evaluation?.metrics.filter(
                 (m) => m.key !== "fov_y" && m.key !== "storage",
-              ) ?? [
-                { key: "first", label: "实际视场", value: null, unit: "mm" },
-                {
-                  key: "second",
-                  label: "物方像素",
-                  value: null,
-                  unit: "μm/px",
-                },
-                { key: "third", label: "传输载荷", value: null, unit: "MB/s" },
-              ]
+              ) ??
+              (project.mode === "scanning"
+                ? []
+                : [
+                    {
+                      key: "first",
+                      label: "实际视场",
+                      value: null,
+                      unit: "mm",
+                    },
+                    {
+                      key: "second",
+                      label: "物方像素",
+                      value: null,
+                      unit: "μm/px",
+                    },
+                    {
+                      key: "third",
+                      label: "传输载荷",
+                      value: null,
+                      unit: "MB/s",
+                    },
+                  ])
             ).map((m) => (
               <div className="metric" key={m.key}>
                 <span>{m.key === "fov_x" ? "实际视场" : m.label}</span>
@@ -622,18 +656,10 @@ export function Workbench({
                       }
                     >
                       <option value="">使用目录值 / 未公开</option>
-                      {[
-                        "Mono8",
-                        "Mono10",
-                        "Mono10p",
-                        "Mono12",
-                        "Mono12p",
-                        "Mono16",
-                        "BayerRG8",
-                        "BayerBG8",
-                        "RGB8",
-                        "BGR8",
-                      ].map((v) => (
+                      {(p.pixel_format && !pixelFormats.includes(p.pixel_format)
+                        ? [p.pixel_format, ...pixelFormats]
+                        : pixelFormats
+                      ).map((v) => (
                         <option key={v}>{v}</option>
                       ))}
                     </select>

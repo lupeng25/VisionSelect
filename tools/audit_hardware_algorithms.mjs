@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const temporary = path.join(root, '.codex_tmp', 'algorithm-audit');
+const temporary = path.join(root, '.codex_tmp', process.env.VISIONSELECT_AUDIT_RUN || 'algorithm-audit');
 const calls = [];
 const cases = [];
 async function api(operation, payload = {}) {
@@ -25,7 +25,7 @@ async function api(operation, payload = {}) {
 const bootstrap = await api('bootstrap');
 assert.equal(path.resolve(bootstrap.data_directory).toLowerCase(),
   path.join(temporary, 'data').toLowerCase(), '请使用专用审计资料库');
-assert.deepEqual(bootstrap.counts, { camera: 1393, lens: 1004, light: 2180, three_d: 267 });
+assert.deepEqual(bootstrap.counts, { camera: 1553, lens: 1809, light: 2180, three_d: 268 });
 const makeProject = (parameters = {}, hardware = [null, null, null, null], mode = 'imaging') => ({
   ...structuredClone(bootstrap.default_project), mode, name: '硬件算法核对', hardware,
   parameters: { ...bootstrap.default_project.parameters, ...parameters },
@@ -62,6 +62,7 @@ async function lookup(kind, model) {
 const grrCatalog = await api('catalog', { kind: 'camera', search: 'GlobalReset', limit: 100 });
 assert.ok(grrCatalog.total <= grrCatalog.items.length, '混合快门查询需要翻页');
 const grrCameras = grrCatalog.items.filter(item => /globalreset/i.test(item.specs.shutter_type));
+assert.ok(grrCameras.length > 0, "缺少混合快门回归样本");
 const grrResults = [];
 for (const camera of grrCameras) {
   const result = await api('evaluate', { project: makeProject(
@@ -71,12 +72,12 @@ for (const camera of grrCameras) {
   grrResults.push({ 型号: camera.model, 厂家: camera.manufacturer,
     目录快门: camera.specs.shutter_type, 状态: check(result, 'shutter').status });
 }
-record('A1', '混合快门被无条件判定通过', '确认缺陷',
+record('A1', '混合快门误判通过数量', '确认缺陷',
   grrResults.filter(item => item.状态 === 'passed').length, 0,
   `遍历 ${grrResults.length} 条真实目录记录；GRR 需要额外闪光及同步条件，尚未建模时应待确认。`);
 const unknownCamera = await lookup('camera', 'OPT-CC1-C250-UG3-01');
 const unknownResult = await api('evaluate', { project: makeProject({ speed: 100 }, [unknownCamera, null, null, null]) });
-record('A2', '目录快门 Unknown 被判冲突', '确认缺陷',
+record('A2', '目录未知快门应待确认', '确认缺陷',
   check(unknownResult, 'shutter').status, 'unknown', '未知能力应与已知不满足区分。');
 
 // 固定焦距近似与独立计算页的置信度应一致。
@@ -90,9 +91,9 @@ const opticalCalculation = await api('calculate_2d', { input: {
   kind: 'optics', method: 'fov', resolution_x: 2000, resolution_y: 1000,
   pixel_size_um: 5, focal_mm: 25, distance_mm: 200,
 } });
-record('B1', '高倍率定焦估算的置信度不一致', '模型状态问题',
+record('B1', '高倍率定焦估算的置信度一致性', '模型状态问题',
   check(opticalResult, 'fov_x').status, opticalCalculation.status,
-  '同一组输入：倍率近似 0.125，工程工作台视场通过，独立页为待确认。');
+  '同一组输入：倍率近似 0.125，工程工作台与独立页均应待确认。');
 record('B2', '有限共轭薄透镜示例', '近似适用边界', opticalResult.fov_x,
   10 * (200 - 25) / 25,
   '单位 mm。仅在理想薄透镜、200 mm 为主平面物距时，基准视场为 70 mm；不能将该值当成任意真实镜头的实测视场。');
@@ -104,6 +105,9 @@ const scanBase = { scan_length: 300, interval: 0.05, scan_speed: 40,
 const scanning = async parameters => api('evaluate', {
   project: makeProject({ ...scanBase, ...parameters }, [null, null, null, scanner], 'scanning'),
 });
+const capped = await scanning({ trigger: 'free', rate: 10000 });
+record('C6', '相机频率限制综合速度', '设备约束', metric(capped, 'speed').value, 250,
+  'Gocator 2320 目录上限 5000 Hz，目标间距 0.05 mm，触发设为 10000 Hz。');
 const timed = await scanning({ trigger: 'free' });
 record('C1', '定时扫描的实际轮廓数量', '确认缺陷', metric(timed, 'profiles').value,
   300 / 40 * 1000, '匀速、起点触发、区间 [0,300) mm；实际间距 0.04 mm，目标上限 0.05 mm。');
@@ -141,6 +145,10 @@ record('C5', '三维资料把近端距离与中间视场错误配对', '确认�
   '已逐列查看同一份原厂规格表及 CD/近端示意图，对表内七个型号复核。2320 在 40 mm 处视场应为 18 mm；旧版取 22 mm，错误通过 20 mm 宽度。');
 
 // 正确公式的独立数字基准，包含两轴、单位、打包位深和未知值边界。
+const boundary = await api('calculate_2d', { input: { kind: 'resolution', resolution_x: 2000,
+  resolution_y: 2000, pixel_size_um: 5, object_width: 16.1, object_height: 10, margin: 0, pixel_limit: 10 } });
+record('D0', '整数边界向上取整', '浮点边界', metric(boundary, 'minimum_resolution').value,
+  1610, '16.1 mm 按 10 μm/px 取整，不多加一个像素。');
 const resolution = await api('calculate_2d', { input: { kind: 'resolution',
   resolution_x: 2000, resolution_y: 1000, pixel_size_um: 5,
   object_width: 20, object_height: 15, margin: 1, pixel_limit: 20 } });
@@ -177,18 +185,28 @@ record('D8', '照明缺少实拍依据时保持待确认', '功能边界', check
 const sourceFiles = ['crates/vision-core/src/engine.rs', 'crates/vision-core/src/calculator.rs',
   'crates/vision-core/src/catalog_corrections.rs', 'crates/vision-core/src/catalog.rs', 'crates/vision-core/src/store.rs',
   'crates/vision-core/src/model.rs', 'resources/data/cameras.csv', 'resources/data/lenses.csv',
-  'resources/data/lights.csv', 'resources/data/three_d_cameras.json'];
+  'resources/data/lights.csv', 'resources/data/three_d_cameras.json', 'resources/data/verified_three_d_20260928.json'];
 const hashes = [];
 for (const file of sourceFiles) {
   hashes.push({ 文件: file, SHA256: createHash('sha256').update(await readFile(path.join(root, file))).digest('hex') });
 }
-const rawThreeD = JSON.parse(await readFile(path.join(root, 'resources/data/three_d_cameras.json'), 'utf8')).cameras;
+const rawThreeD = [];
+for (let offset = 0; offset < bootstrap.counts.three_d; offset += 100) {
+  const page = await api("catalog", { kind: "three_d", offset, limit: 100 });
+  rawThreeD.push(...page.items.map(item => item.specs));
+}
+assert.equal(rawThreeD.length, bootstrap.counts.three_d);
 const coverageFields = ['scanRateMaxHz', 'zRepeatabilityUm', 'profileDataIntervalUm',
   'exposureTimeMinUs', 'exposureTimeMaxUs', 'encoderRateMaxHz', 'supportsEncoder', 'supportsExternalTrigger'];
 const fieldCoverage = Object.fromEntries(coverageFields.map(key => [key,
   rawThreeD.filter(item => item[key] !== undefined && item[key] !== null && item[key] !== '').length,
 ]));
-const evidence = { 核对时间: new Date().toISOString(), 方式: 'Google 厂商资料核对 + 真实 Rust API 数值复现',
+const wrongLinks = await api("catalog", { kind: "three_d", search: "指向其他型号", limit: 100 });
+for (const item of wrongLinks.items) {
+  const result = await api("evaluate", { project: makeProject({}, [null, null, null, item], "scanning") });
+  assert.equal(check(result, "source_three_d").status, "unknown");
+}
+const evidence = { 来源型号冲突数量: wrongLinks.total, 核对时间: new Date().toISOString(), 方式: '仓库基准与真实 Rust API 数值复现',
   说明: '本文件记录运行时结果；不一致包括确认缺陷、模型适用边界及策略差异，并不全部等价于公式错误。',
   目录数量: bootstrap.counts, 源文件摘要: hashes, 混合快门记录: grrResults,
   三维字段覆盖数量: fieldCoverage, 三维近端视场对照: fovMappingResults,
@@ -201,3 +219,7 @@ await writeFile(path.join(temporary, 'latest-results.json'), JSON.stringify(evid
 console.log(JSON.stringify({ 项目数: cases.length, 一致: cases.filter(item => item.一致).length,
   差异: cases.filter(item => !item.一致), 混合快门数量: grrResults.length,
   三维近端视场对照: fovMappingResults, 三维样本: evidence.三维样本 }, null, 2));
+
+// B2 用另一个理想光学模型说明近轴估算的边界，不作为相等断言。
+assert.deepEqual(cases.filter(item => item.编号 !== "B2" && !item.一致), []);
+assert.ok(grrResults.every(item => item.状态 === "unknown"));

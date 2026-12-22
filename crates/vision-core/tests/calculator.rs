@@ -166,3 +166,16 @@ fn shared_dispatch_is_stateless_and_returns_applicable_parameters() {
             .is_err()
     );
 }
+
+#[test]
+fn ceil_does_not_add_a_phantom_pixel_or_frame() {
+    let r = compute(
+        json!({"kind":"resolution","object_width":16.1,"object_height":16.100001,"margin":0,"pixel_limit":10,"resolution_x":2000,"resolution_y":2000,"pixel_size_um":5}),
+    );
+    let m = metric(&r, "minimum_resolution");
+    assert_eq!((m.value, m.other), (Some(1610.), Some(1611.)));
+    let r = compute(
+        json!({"kind":"data","resolution_x":3,"resolution_y":2,"pixel_format":"Mono12p","fps":1.1,"duration_seconds":100,"bandwidth_mbps":1,"utilization_percent":80}),
+    );
+    assert_eq!(metric(&r, "frame_count").value, Some(110.));
+}

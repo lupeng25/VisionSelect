@@ -171,3 +171,32 @@ fn units_are_not_guessed_and_csv_delimiters_are_explicit() {
     value["header_row"] = json!(1.5);
     assert!(table_import::inspect(&value).is_err());
 }
+
+#[test]
+fn windows_rows_include_first_record_and_count_embedded_newlines() {
+    let p = mapped(payload(
+        "型号,厂家,备注\r\n甲,厂家,\"第一行\r\n第二行\"\r\n\r\n乙,厂家,内容\r\n",
+    ));
+    let info = table_import::inspect(&p).unwrap();
+    assert_eq!(info["total"], 2);
+    assert_eq!(info["sample"][0]["row"], 2);
+    assert_eq!(info["sample"][1]["row"], 5);
+}
+#[test]
+fn validates_three_d_constraints_on_merged_record() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let mut p = payload(
+        "型号,厂家,最短曝光 / μs,最长曝光 / μs,编码器频率上限 / Hz,支持外部触发\r\n校核样机,厂家,10,50,15000,是\r\n",
+    );
+    p["kind"] = json!("three_d");
+    let preview = store.dispatch("table_import_preview", mapped(p)).unwrap();
+    assert_eq!(preview["rows"][0]["changes"].as_array().unwrap().len(), 6);
+    store
+        .dispatch("import_commit", json!({"token":preview["token"]}))
+        .unwrap();
+    let p = json!({"format":"json","kind":"three_d","policy":"replace","content":json!({"schemaVersion":1,"cameras":[{"model":"校核样机","manufacturer":"厂家","exposureTimeMinUs":55}]}).to_string()});
+    let preview = store.dispatch("import_preview", p).unwrap();
+    assert_eq!(preview["invalid"], 1);
+    assert!(preview["token"].is_null());
+}

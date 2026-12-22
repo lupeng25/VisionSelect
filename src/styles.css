@@ -3230,3 +3230,52 @@ select {
   background: var(--danger-soft);
   color: var(--danger);
 }
+
+.recovery-body {
+  padding: 20px;
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.recovery-body button,
+.import-preview button {
+  white-space: normal;
+  height: auto;
+  min-height: 40px;
+  overflow-wrap: anywhere;
+}
+.recovery-body input {
+  max-width: 80px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--panel-line);
+  padding: 6px;
+}
+.import-preview {
+  flex-wrap: wrap;
+  max-height: 42%;
+  overflow: auto;
+}
+.import-preview > div {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.import-preview select {
+  max-width: 100%;
+  background: var(--surface);
+  color: var(--ink);
+}
+.projects-page > button {
+  margin-bottom: 12px;
+}
+
+.scene.no-profile {
+  display: grid;
+  place-items: center;
+  min-height: 165px;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}

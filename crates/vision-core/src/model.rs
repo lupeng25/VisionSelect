@@ -63,23 +63,33 @@ impl Hardware {
     pub fn number(&self, key: &str) -> Option<f64> {
         self.specs
             .get(key)
-            .and_then(|v| v.as_f64().or_else(|| v.as_str()?.parse().ok()))
-            .filter(|n| n.is_finite() && *n > 0.0)
+            .and_then(|v| v.as_f64().or_else(|| v.as_str()?.trim().parse().ok()))
+            .filter(|n| {
+                n.is_finite()
+                    && (*n > 0.
+                        || (*n == 0. && matches!(key, "wd_tolerance_mm" | "telecentricity_deg")))
+            })
     }
     pub fn flag(&self, key: &str) -> Option<bool> {
         match self.specs.get(key)? {
             Value::Bool(v) => Some(*v),
             Value::Number(v) if v.as_i64() == Some(0) => Some(false),
             Value::Number(v) if v.as_i64() == Some(1) => Some(true),
-            Value::String(v) if v == "true" || v == "1" => Some(true),
-            Value::String(v) if v == "false" || v == "0" => Some(false),
+            Value::String(v) => match v.trim().to_ascii_lowercase().as_str() {
+                "true" | "yes" | "1" | "是" | "支持" => Some(true),
+                "false" | "no" | "0" | "否" | "不支持" => Some(false),
+                _ => None,
+            },
             _ => None,
         }
     }
     pub fn telecentric(&self) -> bool {
-        self.text("lens_type")
-            .to_lowercase()
-            .contains("telecentric")
+        matches!(
+            crate::catalog_filter::canonical("lens_type", &self.text("lens_type"))
+                .0
+                .as_str(),
+            "telecentric" | "object_telecentric" | "bi_telecentric"
+        )
     }
     pub fn validate(&self) -> crate::Result<()> {
         if self.model.trim().is_empty()
@@ -283,6 +293,14 @@ impl Default for Project {
     }
 }
 impl Project {
+    pub fn export_json(&self) -> crate::Result<String> {
+        self.validate()?;
+        let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        if text.len() > 4 * 1024 * 1024 {
+            return Err("方案超过可重新导入的 4 MB 限制，请精简设备备注或参考快照".into());
+        }
+        Ok(text)
+    }
     pub fn validate(&self) -> crate::Result<()> {
         if self.version != 1 {
             return Err("不支持的方案版本".into());

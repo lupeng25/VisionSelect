@@ -231,7 +231,7 @@ test("资料库分页、无结果、导入错误与预览提交", async ({ page 
   await expect(wizard).toContainText("请保证型号与厂家已对应");
   await wizard.getByRole("button", { name: "取消", exact: true }).click();
   const importedModel = "VSTEST-IMPORT-" + Date.now();
-  const csv = `model,manufacturer,resolution_x\n${importedModel},测试厂家,1024`;
+  const csv = `model,manufacturer,resolution_x\r\n${importedModel},测试厂家,1024\r\n`;
   await dialog.getByLabel("导入硬件文件").setInputFiles({
     name: "回归.csv",
     mimeType: "text/csv",

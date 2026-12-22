@@ -194,8 +194,8 @@ fn resolution(p: ResolutionInput) -> Result<CalculationResult> {
         p.sensor.resolution_y * sampling / 1000.,
     );
     let (nx, ny) = (
-        (w * 1000. / p.pixel_limit).ceil(),
-        (h * 1000. / p.pixel_limit).ceil(),
+        count_ceil(w * 1000. / p.pixel_limit),
+        count_ceil(h * 1000. / p.pixel_limit),
     );
     let passed = within(sampling, p.pixel_limit);
     let mut r = CalculationResult::new(
@@ -418,7 +418,7 @@ fn data(p: DataInput) -> Result<CalculationResult> {
         .ok_or("不支持的像素格式，请选择明确的传输格式。")?;
     let capacity = p.bandwidth_mbps * p.utilization_percent / 100.;
     let throughput = bytes * p.fps / 1e6;
-    let frames = (p.fps * p.duration_seconds).ceil();
+    let frames = count_ceil(p.fps * p.duration_seconds);
     let passed = within(throughput, capacity);
     let mut r = CalculationResult::new(
         if passed { "passed" } else { "failed" },
@@ -465,4 +465,14 @@ fn data(p: DataInput) -> Result<CalculationResult> {
     r.apply = json!({"fps":p.fps,"pixel_format":p.pixel_format});
     r.apply_description = "仅应用目标帧率和像素格式，手动分辨率不覆盖所选相机".into();
     Ok(r)
+}
+
+// 只消除乘除运算在整数边界的浮点舍入误差。
+fn count_ceil(value: f64) -> f64 {
+    let nearest = value.round();
+    if nearest >= 1. && (value - nearest).abs() <= 2. * f64::EPSILON * value.abs() {
+        nearest
+    } else {
+        value.ceil()
+    }
 }

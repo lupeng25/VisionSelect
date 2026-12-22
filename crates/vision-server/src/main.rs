@@ -29,6 +29,9 @@ async fn request(
         );
     }
     let result = tokio::task::spawn_blocking(move || {
+        if let Some(result) = Store::compute(&operation, &payload) {
+            return result;
+        }
         store
             .lock()
             .map_err(|_| "数据访问锁异常".to_string())?

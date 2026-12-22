@@ -62,7 +62,7 @@ async fn request(
 fn project_export_body(project: &Project, format: &str) -> Result<String, String> {
     project.validate()?;
     match format {
-        "project" => serde_json::to_string_pretty(project).map_err(|e| e.to_string()),
+        "project" => project.export_json(),
         "report" => vision_core::engine::report(project),
         _ => Err("不支持的导出类型".into()),
     }

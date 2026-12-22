@@ -73,10 +73,12 @@ fn imaging_geometry_responds_to_distance_and_sampling() {
     let e = engine::evaluate(&p).unwrap();
     close(e.fov_x, 80.);
     close(e.fov_y, 40.);
-    assert_eq!(check(&e, "fov_x").status, Status::Passed);
+    assert_eq!(check(&e, "fov_x").status, Status::Unknown);
     assert_eq!(check(&e, "sampling_x").status, Status::Failed);
     p.parameters.distance = 400.;
-    close(engine::evaluate(&p).unwrap().fov_x, 160.);
+    let far = engine::evaluate(&p).unwrap();
+    close(far.fov_x, 160.);
+    assert_eq!(check(&far, "fov_x").status, Status::Passed);
 }
 #[test]
 fn measured_fov_is_used_for_both_axes_and_motion_blur() {
@@ -478,4 +480,57 @@ fn future_database_version_is_not_downgraded() {
             .unwrap(),
         99
     );
+}
+
+#[test]
+fn mixed_shutter_mount_and_telecentric_aliases_are_conservative() {
+    let mut p = imaging();
+    p.parameters.speed = 10.;
+    for (name, status) in [
+        ("Rolling/GlobalResetRealease", Status::Unknown),
+        ("Unknown", Status::Unknown),
+        ("全局快门", Status::Passed),
+        ("Rolling", Status::Failed),
+    ] {
+        let specs = &mut p.hardware[0].as_mut().unwrap().specs;
+        specs.insert("shutter_type".into(), json!(name));
+        specs.insert("lens_mount".into(), json!("C interface"));
+        let e = engine::evaluate(&p).unwrap();
+        assert_eq!(check(&e, "shutter").status, status);
+        assert_eq!(check(&e, "mount").status, Status::Passed);
+    }
+    p.hardware[1] = Some(hardware(
+        Kind::Lens,
+        json!({"lens_type":"物方远心","nominal_wd_mm":200,"wd_tolerance_mm":0,"pmag":0.5,"source_status":"现有来源链接指向其他型号"}),
+    ));
+    let e = engine::evaluate(&p).unwrap();
+    close(e.fov_x, 20.);
+    assert_eq!(check(&e, "distance").status, Status::Passed);
+    assert_eq!(check(&e, "source_lens").status, Status::Unknown);
+    p.parameters.distance += 1.;
+    assert_eq!(
+        check(&engine::evaluate(&p).unwrap(), "distance").status,
+        Status::Failed
+    );
+}
+#[test]
+fn scan_speed_uses_camera_cycle_and_encoder_limits() {
+    let mut p = scanning();
+    p.parameters.rate = 10000.;
+    p.parameters.interval = 0.05;
+    p.hardware[3]
+        .as_mut()
+        .unwrap()
+        .specs
+        .insert("scanRateMaxHz".into(), json!(5000));
+    close(metric(&engine::evaluate(&p).unwrap(), "speed"), 250.);
+    p.parameters.scan_exposure = 500.;
+    p.parameters.readout = 0.;
+    close(metric(&engine::evaluate(&p).unwrap(), "speed"), 100.);
+    p.parameters.trigger = "encoder".into();
+    p.parameters.travel = 1.;
+    p.parameters.pulses = 4000;
+    p.parameters.per_profile = 100;
+    p.parameters.pulse_rate = 200000.;
+    close(metric(&engine::evaluate(&p).unwrap(), "speed"), 25.);
 }

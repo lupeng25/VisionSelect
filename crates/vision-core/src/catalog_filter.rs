@@ -239,10 +239,7 @@ fn numeric(item: &Hardware, key: &str) -> Option<f64> {
             .map(|(x, y)| x * y / 1e6)
             .filter(|v| v.is_finite());
     }
-    item.specs
-        .get(key)
-        .and_then(|v| v.as_f64().or_else(|| v.as_str()?.trim().parse().ok()))
-        .filter(|v| v.is_finite() && *v > 0.)
+    item.number(key)
 }
 
 fn choices(item: &Hardware, key: &str) -> BTreeMap<String, String> {
@@ -250,17 +247,7 @@ fn choices(item: &Hardware, key: &str) -> BTreeMap<String, String> {
         return BTreeMap::new();
     };
     if ["supportsEncoder", "coaxial_illumination"].contains(&key) {
-        let flag = match value {
-            Value::Bool(b) => Some(*b),
-            Value::Number(n) if n.as_i64() == Some(0) => Some(false),
-            Value::Number(n) if n.as_i64() == Some(1) => Some(true),
-            Value::String(s) => match s.trim().to_lowercase().as_str() {
-                "true" | "1" | "yes" | "是" => Some(true),
-                "false" | "0" | "no" | "否" => Some(false),
-                _ => None,
-            },
-            _ => None,
-        };
+        let flag = item.flag(key);
         return flag
             .map(|b| BTreeMap::from([(b.to_string(), if b { "支持" } else { "不支持" }.into())]))
             .unwrap_or_default();
@@ -280,19 +267,7 @@ fn choices(item: &Hardware, key: &str) -> BTreeMap<String, String> {
         };
         for token in tokens {
             let (value, label) = canonical(key, token);
-            if ![
-                "",
-                "unknown",
-                "n/a",
-                "na",
-                "未公开",
-                "未标注",
-                "未知",
-                "-",
-                "--",
-            ]
-            .contains(&value.as_str())
-            {
+            if !value.is_empty() {
                 values.insert(value, label);
             }
         }
@@ -300,31 +275,54 @@ fn choices(item: &Hardware, key: &str) -> BTreeMap<String, String> {
     values
 }
 
-fn canonical(key: &str, raw: &str) -> (String, String) {
+pub(crate) fn canonical(key: &str, raw: &str) -> (String, String) {
     let value = raw
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase();
+    if matches!(
+        value.as_str(),
+        "unknown" | "n/a" | "na" | "未公开" | "未标注" | "未知" | "待确认" | "-" | "--"
+    ) {
+        return (String::new(), String::new());
+    }
     let alias = match (key, value.as_str()) {
         ("interface", "usb3" | "usb3.0" | "usb 3.0") => Some(("usb3", "USB3")),
         ("interface", "gige") => Some(("gige", "GigE")),
         ("color_mode", "mono" | "monochrome" | "黑白") => Some(("mono", "黑白")),
         ("color_mode", "color" | "colour" | "彩色") => Some(("color", "彩色")),
         ("color_mode", "near ir" | "near-infrared" | "nir") => Some(("nir", "近红外")),
-        ("shutter_type", "global" | "全局") => Some(("global", "全局快门")),
-        ("shutter_type", "rolling" | "卷帘") => Some(("rolling", "卷帘快门")),
+        ("shutter_type", "global" | "global shutter" | "全局" | "全局快门") => {
+            Some(("global", "全局快门"))
+        }
+        (
+            "shutter_type",
+            "rolling" | "rolling shutter" | "卷帘" | "卷帘快门" | "滚动" | "滚动快门",
+        ) => Some(("rolling", "卷帘快门")),
         ("shutter_type", "rolling/globalresetrealease" | "rolling/globalresetrelease") => {
             Some(("rolling_global_reset", "卷帘 / 全局复位释放"))
         }
-        ("lens_mount", "c" | "c-mount" | "c mount" | "c口") => Some(("c", "C")),
-        ("lens_mount", "cs" | "cs-mount" | "cs mount" | "cs口") => Some(("cs", "CS")),
+        ("lens_mount", "c" | "c-mount" | "c mount" | "c口" | "c interface" | "c接口") => {
+            Some(("c", "C"))
+        }
+        ("lens_mount", "cs" | "cs-mount" | "cs mount" | "cs口" | "cs interface" | "cs接口") => {
+            Some(("cs", "CS"))
+        }
         ("lens_type", "fixed" | "fixedfocal" | "定焦") => Some(("fixed_focal", "定焦")),
-        ("lens_type", "objecttelecentric") => Some(("object_telecentric", "物方远心")),
-        ("lens_type", "bitelecentric") => Some(("bi_telecentric", "双远心")),
-        ("lens_type", "telecentric") => Some(("telecentric", "远心（未细分）")),
-        ("lens_type", "fixedmagnification") => Some(("fixed_magnification", "定倍率")),
-        ("lens_type", "linescan") => Some(("line_scan", "线扫镜头")),
+        ("lens_type", "objecttelecentric" | "物方远心" | "物方远心镜头") => {
+            Some(("object_telecentric", "物方远心"))
+        }
+        ("lens_type", "bitelecentric" | "双远心" | "双远心镜头") => {
+            Some(("bi_telecentric", "双远心"))
+        }
+        ("lens_type", "telecentric" | "远心" | "远心镜头") => {
+            Some(("telecentric", "远心（未细分）"))
+        }
+        ("lens_type", "fixedmagnification" | "定倍率") => {
+            Some(("fixed_magnification", "定倍率"))
+        }
+        ("lens_type", "linescan" | "线扫" | "线扫镜头") => Some(("line_scan", "线扫镜头")),
         ("lens_type", "zoom") => Some(("zoom", "变倍镜头")),
         ("lens_type", "microscopeobjective") => Some(("microscope_objective", "显微物镜")),
         ("lens_type", "tubelens") => Some(("tube_lens", "管镜")),

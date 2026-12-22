@@ -110,10 +110,21 @@ export function HardwareLibrary({
   const [loadedKey, setLoadedKey] = useState("");
   const [revision, setRevision] = useState(0);
   const [preview, setPreview] = useState<{
-    token: string;
+    token: string | null;
+    errors: { row: number; message: string }[];
+    rows: {
+      model: string;
+      manufacturer: string;
+      action: string;
+      changes: { key: string; before: unknown; after: unknown }[];
+    }[];
+    unchanged: number;
+    skipped: number;
     added: number;
     updated: number;
   } | null>(null);
+  const [legacyFile, setLegacyFile] = useState<File | null>(null);
+  const [policy, setPolicy] = useState("fill");
   const [importing, setImporting] = useState(false);
   const [tableFile, setTableFile] = useState<File | null>(null);
   const [importEntry, setImportEntry] = useState(false);
@@ -201,7 +212,7 @@ export function HardwareLibrary({
       clearTimeout(timeout);
     };
   }, [queryKey, filterError]);
-  async function previewFile(file: File, targetKind = kind) {
+  async function previewFile(file: File, targetKind = kind, strategy = "fill") {
     if (/\.(csv|xlsx|xls)$/i.test(file.name)) {
       setPreview(null);
       setImportNotice(null);
@@ -209,6 +220,8 @@ export function HardwareLibrary({
       return;
     }
     setImporting(true);
+    setPolicy(strategy);
+    setLegacyFile(file);
     setPreview(null);
     setImportNotice(null);
     try {
@@ -228,9 +241,11 @@ export function HardwareLibrary({
         content = await file.text();
         type = extension === "json" ? "json" : "csv";
       }
+      if (type === "json") changeKind("three_d");
       setPreview(
         await request("import_preview", {
           kind: targetKind,
+          policy: strategy,
           format: type,
           content,
         }),
@@ -370,9 +385,58 @@ export function HardwareLibrary({
       {preview && (
         <div className="import-preview">
           <div>
-            <strong>合并预览</strong>
+            <strong>
+              合并预览 ·{" "}
+              {legacyFile?.name.endsWith(".json") ? "三维相机" : "旧库按原分类"}
+            </strong>
+            <select
+              aria-label="同型号合并策略"
+              value={policy}
+              onChange={(e) => {
+                if (legacyFile)
+                  void previewFile(legacyFile, kind, e.target.value);
+              }}
+            >
+              <option value="fill">仅补充空参数</option>
+              <option value="skip">跳过已有型号</option>
+              <option value="replace">覆盖文件中提供的非空参数</option>
+            </select>
+            <details>
+              <summary>查看变化（前 100 条，未提供的字段保留）</summary>
+              <div
+                style={{
+                  maxHeight: 140,
+                  overflow: "auto",
+                  overflowWrap: "anywhere",
+                }}
+              >
+                {preview.rows.map((row, i) => (
+                  <div key={i}>
+                    {row.manufacturer} {row.model} ·{" "}
+                    {row.changes
+                      .map(
+                        (c) =>
+                          (specificationLabels[c.key] ?? c.key) +
+                          " " +
+                          String(c.before ?? "空") +
+                          " → " +
+                          String(c.after),
+                      )
+                      .join("，") || "保留原记录"}
+                  </div>
+                ))}
+              </div>
+            </details>
+            {preview.errors.length > 0 && (
+              <p role="alert">
+                {preview.errors
+                  .map((e) => "第 " + e.row + " 条记录 · " + e.message)
+                  .join("，")}
+              </p>
+            )}
             <span>
-              新增 {preview.added} 条 / 更新 {preview.updated}{" "}
+              新增 {preview.added} 条 / 更新 {preview.updated} 条，保留{" "}
+              {preview.unchanged + preview.skipped}{" "}
               条。提交前自动备份，当前方案快照不变。
             </span>
           </div>
@@ -381,7 +445,11 @@ export function HardwareLibrary({
           </button>
           <button
             className="primary small"
-            disabled={importing}
+            disabled={
+              importing ||
+              !preview.token ||
+              (!preview.added && !preview.updated)
+            }
             onClick={() => void commit()}
           >
             确认合并

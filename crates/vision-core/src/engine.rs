@@ -61,8 +61,8 @@ fn metric(e: &mut Evaluation, key: &str, label: &str, value: Option<f64>, unit: 
     });
 }
 fn mount(value: &str) -> String {
-    value
-        .trim()
+    crate::catalog_filter::canonical("lens_mount", value)
+        .0
         .to_uppercase()
         .replace("-MOUNT", "")
         .replace(" MOUNT", "")
@@ -99,6 +99,21 @@ pub fn evaluate(project: &Project) -> Result<Evaluation> {
     }
     Ok(e)
 }
+fn source_warning(e: &mut Evaluation, item: &Hardware) {
+    let status = item.text("source_status");
+    if status.contains("指向其他型号") {
+        push(
+            e,
+            &format!("source_{}", item.kind.key()),
+            "型号资料来源",
+            Status::Unknown,
+            None,
+            None,
+            "",
+            &format!("{}：{status}，请勿仅凭目录结果定型。", item.model),
+        );
+    }
+}
 fn imaging(project: &Project, e: &mut Evaluation) {
     let p = &project.parameters;
     // 旧方案快照仍保留原文；计算只使用核对后的内置设备字段。
@@ -111,6 +126,9 @@ fn imaging(project: &Project, e: &mut Evaluation) {
     let c = camera.as_deref();
     let l = lens.as_deref();
     let light = project.hardware[2].as_ref();
+    for item in [c, l, light].into_iter().flatten() {
+        source_warning(e, item);
+    }
     for kind in [Kind::Camera, Kind::Lens, Kind::Light] {
         if project.hardware[kind.index()].is_none() {
             push(
@@ -131,8 +149,8 @@ fn imaging(project: &Project, e: &mut Evaluation) {
     let sensor_x = rx.zip(pitch).map(|(r, s)| r * s / 1000.);
     let sensor_y = ry.zip(pitch).map(|(r, s)| r * s / 1000.);
     let tele = l.is_some_and(Hardware::telecentric);
-    let lens_type = text(l, "lens_type");
-    let line_scan_lens = lens_type.eq_ignore_ascii_case("LineScan");
+    let lens_type = crate::catalog_filter::canonical("lens_type", &text(l, "lens_type")).0;
+    let line_scan_lens = lens_type == "line_scan";
     if line_scan_lens {
         push(
             e,
@@ -172,7 +190,7 @@ fn imaging(project: &Project, e: &mut Evaluation) {
     }
     if line_scan_lens && !p.measured {
         e.model_note = "线扫镜头的面阵适用性待确认；不直接套用近轴模型，请核对厂家规格并填写当前安装条件下的实测视场。".into();
-    } else if lens_type.eq_ignore_ascii_case("FixedMagnification") && !p.measured {
+    } else if lens_type == "fixed_magnification" && !p.measured {
         e.model_note = "定倍率镜头仅有目录标称倍率，当前安装距离下的视场需要实测确认。".into();
     }
     bound(
@@ -371,22 +389,20 @@ fn imaging(project: &Project, e: &mut Evaluation) {
             "px",
             "按更细的轴向像素当量估算匀速拖影。",
         );
-        let shutter = text(c, "shutter_type").to_lowercase();
+        let shutter = crate::catalog_filter::canonical("shutter_type", &text(c, "shutter_type")).0;
         push(
             e,
             "shutter",
             "运动快门",
-            if shutter.is_empty() {
-                Status::Unknown
-            } else if shutter.contains("global") || shutter.contains("全局") {
-                Status::Passed
-            } else {
-                Status::Failed
+            match shutter.as_str() {
+                "global" => Status::Passed,
+                "rolling" => Status::Failed,
+                _ => Status::Unknown,
             },
             None,
             None,
             "",
-            "连续运动需确认全局快门及同步触发。",
+            "连续运动需确认全局快门及同步触发。卷帘全局复位仍需核实照明与曝光时序。",
         );
     } else {
         push(
@@ -450,6 +466,21 @@ fn imaging(project: &Project, e: &mut Evaluation) {
             ),
         );
     }
+    if !p.measured && !tele && magnification.is_some_and(|m| m > 0.1) {
+        e.model_note
+            .push_str(" 估算倍率超过 0.1×，近轴误差可能较大，请实测视场。");
+        for check in &mut e.checks {
+            if check.status == Status::Passed
+                && matches!(
+                    check.key.as_str(),
+                    "fov_x" | "fov_y" | "sampling_x" | "sampling_y" | "motion"
+                )
+            {
+                check.status = Status::Unknown;
+                check.detail.push_str(" 高倍率近轴估算，需实测确认。");
+            }
+        }
+    }
     metric(e, "fov_x", "水平视场", e.fov_x, "mm");
     metric(e, "fov_y", "垂直视场", e.fov_y, "mm");
     metric(
@@ -474,7 +505,7 @@ fn scanning_metrics(e: &mut Evaluation, values: [Option<f64>; 6]) {
         ("required_profiles", "最低所需轮廓", "条"),
         ("actual_interval", "实际 Y 间距", "mm"),
         ("pitch", "目录 X 间隔", "μm"),
-        ("speed", "采样速度上限", "mm/s"),
+        ("speed", "已知条件速度上限", "mm/s"),
         ("rate", "最低轮廓频率", "Hz"),
     ]
     .into_iter()
@@ -521,6 +552,7 @@ fn scanning(project: &Project, e: &mut Evaluation) {
     };
     // 包括旧方案及参考快照；仅对本次计算使用修正值，不改写用户保存内容。
     let camera = crate::catalog_corrections::corrected(camera);
+    source_warning(e, &camera);
     bound(
         e,
         "z_range",
@@ -630,13 +662,25 @@ fn scanning(project: &Project, e: &mut Evaluation) {
         p.rate
     };
     let required = p.scan_speed / p.interval;
-    let max_speed = rate * p.interval;
+    let theoretical = rate * p.interval;
     let period = 1e6 / rate;
     let actual_interval = if p.trigger == "encoder" {
         p.travel / f64::from(p.pulses) * f64::from(p.per_profile)
     } else {
         p.scan_speed / rate
     };
+    let camera_limit = camera.number("scanRateMaxHz");
+    let mut effective_rate = rate
+        .min(camera_limit.unwrap_or(rate))
+        .min(1e6 / (p.scan_exposure + p.readout));
+    let mut spacing = p.interval;
+    if p.trigger == "encoder" {
+        if let Some(limit) = camera.number("encoderRateMaxHz") {
+            effective_rate = effective_rate.min(limit / f64::from(p.per_profile));
+        }
+        spacing = spacing.min(actual_interval);
+    }
+    let max_speed = effective_rate * spacing;
     let count = profile_count(p.scan_length, actual_interval);
     let required_count = profile_count(p.scan_length, p.interval);
     bound(
@@ -657,7 +701,7 @@ fn scanning(project: &Project, e: &mut Evaluation) {
         Some(max_speed),
         true,
         "mm/s",
-        "按有效触发频率 × 目标间距判断是否采样不足；同时必须满足相机频率和编码器一致性约束。建议裕量另行提示。",
+        "按触发频率、相机已知上限、曝光及读出周期、编码器频率和间距取严。缺失的规格不参与限速，须单独确认。",
     );
     let margin_interval = p.interval * p.safety;
     push(
@@ -700,9 +744,13 @@ fn scanning(project: &Project, e: &mut Evaluation) {
             Status::Unknown
         },
         Some(p.scan_exposure),
-        max,
+        if min.is_some_and(|m| p.scan_exposure < m) || max.is_none() {
+            min
+        } else {
+            max
+        },
         "μs",
-        "按厂家最短和最长曝光校验；公开任一边界被违反即判冲突。",
+        "按厂家最短和最长曝光校验。任一已知边界被违反即判冲突。缺少上下限时可通过三维参数表补录。",
     );
     if p.trigger != "free" {
         let key = if p.trigger == "encoder" {
@@ -812,6 +860,10 @@ fn scanning(project: &Project, e: &mut Evaluation) {
         },
         camera.text("geometryCorrectionNote")
     );
+    let camera_speed = camera_limit
+        .map(|hz| format!("{:.3}", hz * p.interval))
+        .unwrap_or_else(|| "待确认".into());
+    e.model_note.push_str(&format!(" 目标间距下触发理论上限 {theoretical:.3}，相机上限 {camera_speed}，综合上限 {max_speed:.3}，按裕量建议 ≤ {:.3} mm/s。",effective_rate*spacing.min(p.interval*p.safety)));
 }
 fn escape(value: &str) -> String {
     value

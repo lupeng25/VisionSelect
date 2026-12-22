@@ -1,3 +1,4 @@
+import { onBackButtonPress } from "@tauri-apps/api/app";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { isAndroidApp, isDesktopApp } from "./platform";
@@ -40,21 +41,36 @@ import { HardwareLibrary } from "./components/HardwareLibrary";
 import { Workbench } from "./components/Workbench";
 import { Calculator2D } from "./components/Calculator2D";
 import { Modal } from "./components/Modal";
-import { projectSignature } from "./projectState";
+import { editProject, projectSignature } from "./projectState";
 import { useTheme } from "./theme";
 import { ThemePicker } from "./components/ThemePicker";
 
-const DRAFT_KEY = "visionselect.rust-workbench.draft.v1";
+import { DRAFT_KEY, writeDraft } from "./drafts";
+import { Recovery } from "./components/Recovery";
 export default function App() {
   const appearance = useTheme();
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
   const [project, setProject] = useState<Project | null>(null);
+  const currentId = useRef(project?.id);
+  currentId.current = project?.id;
+  const [revision, setRevision] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState(false);
+  const [conflict, setConflict] = useState(false);
   const [savedBody, setSavedBody] = useState("");
   const [route, setRoute] = useState<
     "workspace" | "calculator" | "catalog" | "projects"
   >("workspace");
   const [catalogKind, setCatalogKind] = useState<Kind | null>(null);
-  const [evaluation, setEvaluation] = useState<Evaluation | null>(null);
+  const [result, setResult] = useState<{
+    project: Project;
+    value: Evaluation;
+  } | null>(null);
+  const evaluation =
+    result?.project === project ? (result?.value ?? null) : null;
+  const validInputs = useRef<{
+    id: string;
+    parameters: Project["parameters"];
+  } | null>(null);
   const [pending, setPending] = useState(false);
   const [connectionError, setConnectionError] = useState("");
   const [calculationError, setCalculationError] = useState("");
@@ -110,9 +126,8 @@ export default function App() {
     if (!isAndroidApp()) return;
     let disposed = false;
     let release: (() => void) | undefined;
-    void import("@tauri-apps/api/app")
-      .then(async ({ onBackButtonPress }) => {
-        const listener = await onBackButtonPress(() => androidBack.current());
+    void onBackButtonPress(() => androidBack.current())
+      .then(async (listener) => {
         if (disposed) await listener.unregister();
         else
           release = () => {
@@ -146,23 +161,47 @@ export default function App() {
       .then(async (data) => {
         let draft: Project | null = null;
         let saved = projectSignature(data.default_project);
+        let rev: string | null = null;
+        let parsed: (Project & { _revision?: string | null }) | null = null;
         try {
           const text = localStorage.getItem(DRAFT_KEY);
-          if (text) {
-            const parsed = JSON.parse(text) as Project;
-            await request("evaluate", { project: parsed });
-            if (!inputError(parsed.parameters)) {
-              draft = parsed;
-              if (data.projects.some((p) => p.id === parsed.id))
-                saved = projectSignature(
-                  await request<Project>("load_project", { id: parsed.id }),
-                );
-            }
-          }
+          if (text) parsed = JSON.parse(text);
         } catch {
-          /* 损坏草稿不影响启动。 */
+          /* 无法解析的草稿会由 writeDraft 保留到历史。 */
+        }
+        if (
+          parsed?.parameters &&
+          Array.isArray(parsed.hardware) &&
+          parsed.hardware.length === 4 &&
+          typeof parsed.name === "string" &&
+          !inputError(parsed.parameters)
+        ) {
+          const { _revision, ...candidate } = parsed;
+          await request("evaluate", { project: candidate });
+          draft = candidate;
+          if (data.projects.some((p) => p.id === candidate.id)) {
+            const loaded = await request<{
+              project: Project;
+              revision: string;
+            }>("load_versioned", { id: candidate.id });
+            saved = projectSignature(loaded.project);
+            rev =
+              _revision === undefined
+                ? saved === projectSignature(candidate)
+                  ? loaded.revision
+                  : null
+                : _revision;
+            if (saved === projectSignature(candidate)) rev = loaded.revision;
+          } else {
+            saved = projectSignature({
+              ...data.default_project,
+              id: candidate.id,
+            });
+            rev = _revision ?? null;
+          }
         }
         if (!current) return;
+        setRevision(rev);
         setBootstrap(data);
         setProject(draft ?? data.default_project);
         setSavedBody(saved);
@@ -180,14 +219,14 @@ export default function App() {
     if (!project) return;
     if (!validation) {
       try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(project));
+        writeDraft(project, revision);
       } catch {
         notify("本地草稿存储不可用，请及时保存方案。", true);
       }
     }
     let current = true;
     if (validation) {
-      setEvaluation(null);
+      setResult(null);
       setPending(false);
       return;
     }
@@ -196,12 +235,12 @@ export default function App() {
     const timeout = setTimeout(() => {
       request<Evaluation>("evaluate", { project })
         .then((result) => {
-          if (current) setEvaluation(result);
+          if (current) setResult({ project, value: result });
         })
         .catch((e) => {
           if (current) {
             setCalculationError(errorText(e));
-            setEvaluation(null);
+            setResult(null);
           }
         })
         .finally(() => {
@@ -212,7 +251,7 @@ export default function App() {
       current = false;
       clearTimeout(timeout);
     };
-  }, [project, validation, notify]);
+  }, [project, validation, notify, revision]);
   useEffect(() => {
     // 桌面关闭由 Tauri 统一处理，避免浏览器卸载提示再次拦截已确认的关闭。
     if (isTauri()) return;
@@ -259,26 +298,40 @@ export default function App() {
     };
   }, [dirty, notify]);
   const guarded = (action: () => void) =>
-    dirty
-      ? setConfirm({
-          title: "离开当前方案？",
-          text: "当前有未保存修改。继续操作会替换工作台内容，请先保存需要保留的方案。",
-          action,
-        })
-      : action();
-  async function save() {
+    saving
+      ? notify("正在保存，请稍候。", true)
+      : dirty
+        ? setConfirm({
+            title: "离开当前方案？",
+            text: "当前有未保存修改。继续操作会替换工作台内容，请先保存需要保留的方案。",
+            action,
+          })
+        : action();
+  async function save(copy = false) {
     if (!project || validation) return;
     setSaving(true);
-    const snapshot = project;
+    const snapshot = copy ? { ...project, id: crypto.randomUUID() } : project;
     try {
-      const result = await request<{ projects: SavedProject[] }>(
-        "save_project",
-        { project: snapshot },
-      );
-      setSavedBody(projectSignature(snapshot));
+      const result = await request<{
+        projects: SavedProject[];
+        saved_at: string;
+      }>("save_project", {
+        project: snapshot,
+        revision: copy ? null : revision,
+      });
       setBootstrap((b) => (b ? { ...b, projects: result.projects } : b));
+      if (currentId.current !== project.id) return;
+      setConflict(false);
+      if (copy)
+        setProject((prev) =>
+          prev?.id === project.id ? { ...prev, id: snapshot.id } : prev,
+        );
+      setRevision(result.saved_at);
+      setSavedBody(projectSignature(snapshot));
       notify("方案已保存。设备参数以快照保留。");
     } catch (e) {
+      if (currentId.current === project.id && errorText(e).includes("另存副本"))
+        setConflict(true);
       notify(errorText(e), true);
     } finally {
       setSaving(false);
@@ -286,11 +339,16 @@ export default function App() {
   }
   async function open(id: string) {
     try {
-      const loaded = await request<Project>("load_project", { id });
+      const { project: loaded, revision: version } = await request<{
+        project: Project;
+        revision: string;
+      }>("load_versioned", { id });
+      setRevision(version);
+      setConflict(false);
       setProject(loaded);
       setSavedBody(projectSignature(loaded));
       setRoute("workspace");
-      setEvaluation(null);
+      setResult(null);
     } catch (e) {
       notify(errorText(e), true);
     }
@@ -304,6 +362,11 @@ export default function App() {
         project: Project;
         projects: SavedProject[];
       }>("import_project", { content });
+      setRevision(
+        result.projects.find((p) => p.id === result.project.id)?.updated_at ??
+          null,
+      );
+      setConflict(false);
       setProject(result.project);
       setSavedBody(projectSignature(result.project));
       setBootstrap((b) => (b ? { ...b, projects: result.projects } : b));
@@ -313,11 +376,24 @@ export default function App() {
       notify(errorText(e), true);
     }
   }
+  function updateProject(next: Project) {
+    if (!project) return false;
+    const previous = !inputError(project.parameters)
+      ? project.parameters
+      : validInputs.current?.id === project.id
+        ? validInputs.current.parameters
+        : bootstrap!.default_project.parameters;
+    const edit = editProject(project, next, previous);
+    validInputs.current = { id: project.id, parameters: edit.valid };
+    setProject(edit.project);
+    if (edit.invalidated) notify("安装条件已改变，请重新确认实测视场和景深。");
+    return edit.invalidated;
+  }
   function choose(hardware: Hardware) {
     if (!project) return;
     const items = [...project.hardware];
     items[kinds.indexOf(hardware.kind)] = hardware;
-    setProject({
+    const reset = updateProject({
       ...project,
       mode: hardware.kind === "three_d" ? "scanning" : "imaging",
       hardware: items,
@@ -328,7 +404,7 @@ export default function App() {
     });
     setCatalogKind(null);
     setRoute("workspace");
-    notify("已加入 " + hardware.model + "，正在按当前条件校核。");
+    if (!reset) notify("已加入 " + hardware.model + "，正在按当前条件校核。");
   }
   async function download(type: "project" | "report") {
     if (!project || validation) return;
@@ -361,6 +437,23 @@ export default function App() {
             </p>
             <button className="primary" onClick={() => location.reload()}>
               重新连接
+            </button>
+            <button
+              className="secondary"
+              onClick={async () => {
+                try {
+                  const b = await request<Bootstrap>("bootstrap");
+                  const raw = localStorage.getItem(DRAFT_KEY);
+                  if (raw) localStorage.setItem(DRAFT_KEY + ".rescue", raw);
+                  setBootstrap(b);
+                  setProject(b.default_project);
+                  setSavedBody(projectSignature(b.default_project));
+                } catch (error) {
+                  setConnectionError(errorText(error));
+                }
+              }}
+            >
+              保留原草稿并新建空白方案
             </button>
           </>
         ) : (
@@ -541,6 +634,8 @@ export default function App() {
                 onClick={() =>
                   guarded(() => {
                     const next = newProject();
+                    setRevision(null);
+                    setConflict(false);
                     setProject(next);
                     setSavedBody(projectSignature(next));
                     setRoute("workspace");
@@ -588,6 +683,15 @@ export default function App() {
             </div>
           )}
         </header>
+        {conflict && (
+          <button
+            className="secondary"
+            disabled={saving || !!validation}
+            onClick={() => void save(true)}
+          >
+            另存副本
+          </button>
+        )}
         {notice && (
           <div
             className={"notice " + (notice.error ? "error" : "")}
@@ -612,7 +716,7 @@ export default function App() {
             evaluation={evaluation}
             pending={pending}
             validation={validation || calculationError}
-            onChange={setProject}
+            onChange={updateProject}
             onChoose={setCatalogKind}
             onReference={() => {
               if (validation) {
@@ -635,15 +739,16 @@ export default function App() {
           <Calculator2D
             project={project}
             onApply={(patch) => {
-              setProject({
+              const reset = updateProject({
                 ...project,
                 mode: "imaging",
                 parameters: { ...project.parameters, ...patch },
               });
               setRoute("workspace");
-              notify(
-                "计算参数已应用到二维方案，可继续选择设备并查看校核结果。",
-              );
+              if (!reset)
+                notify(
+                  "计算参数已应用到二维方案，可继续选择设备并查看校核结果。",
+                );
             }}
           />
         )}
@@ -684,6 +789,13 @@ export default function App() {
                 导入方案
               </button>
             </div>
+            <button
+              className="secondary"
+              disabled={saving}
+              onClick={() => setRecovery(true)}
+            >
+              备份与恢复
+            </button>
             <label className="search-box project-search">
               <Search size={17} />
               <input
@@ -712,7 +824,7 @@ export default function App() {
                           action: () => {
                             void request<{ projects: SavedProject[] }>(
                               "delete_project",
-                              { id: p.id },
+                              { id: p.id, revision: p.updated_at },
                             )
                               .then((result) =>
                                 setBootstrap({
@@ -794,6 +906,30 @@ export default function App() {
           e.target.value = "";
         }}
       />
+      {recovery && (
+        <Recovery
+          close={() => setRecovery(false)}
+          restoreDraft={async (body) => {
+            const { _revision, ...rest } = JSON.parse(body);
+            const draft = { ...rest, id: crypto.randomUUID() } as Project;
+            await request("evaluate", { project: draft });
+            setProject(draft);
+            setRevision(null);
+            setConflict(false);
+            setSavedBody("");
+            setRoute("workspace");
+            notify("已恢复为独立草稿。");
+          }}
+          refresh={async () => {
+            setProject({ ...project, id: crypto.randomUUID() });
+            setRevision(null);
+            setConflict(false);
+            setSavedBody("");
+            await refresh();
+            notify("数据库已恢复，原工作台保留为独立草稿。");
+          }}
+        />
+      )}
       {mobileMenu && (
         <Modal title="方案与外观" onClose={() => setMobileMenu(false)}>
           <div className="mobile-menu-body">
@@ -814,6 +950,8 @@ export default function App() {
                 setMobileMenu(false);
                 guarded(() => {
                   const next = newProject();
+                  setRevision(null);
+                  setConflict(false);
                   setProject(next);
                   setSavedBody(projectSignature(next));
                   setRoute("workspace");
@@ -990,18 +1128,28 @@ function Comparison({
       : ({ free: "自由运行", external: "外部触发", encoder: "编码器" }[
           String(value)
         ] ?? String(value || "未设置"));
+  const pair = (
+    left: number | null | undefined,
+    right: number | null | undefined,
+    unit: string,
+  ) => {
+    const a = format(left, 3),
+      b = format(right, 3);
+    const exact = a === b && left != null && right != null && left !== right;
+    return {
+      a: (exact ? String(left) : a) + " " + unit,
+      b: (exact ? String(right) : b) + " " + unit,
+    };
+  };
   const resultRows =
     project.mode === ref.mode
       ? (evaluation?.metrics ?? []).map((m) => ({
           title: m.label,
-          a:
-            format(
-              referenceEvaluation?.metrics.find((r) => r.key === m.key)?.value,
-              3,
-            ) +
-            " " +
+          ...pair(
+            referenceEvaluation?.metrics.find((r) => r.key === m.key)?.value,
+            m.value,
             m.unit,
-          b: format(m.value, 3) + " " + m.unit,
+          ),
         }))
       : [];
   if (evaluation && referenceEvaluation)
@@ -1030,8 +1178,11 @@ function Comparison({
       .flatMap((g) => fields[g])
       .map((f) => ({
         title: f.title,
-        a: format(ref.parameters[f.key] as number | null, 3) + " " + f.unit,
-        b: format(project.parameters[f.key] as number | null, 3) + " " + f.unit,
+        ...pair(
+          ref.parameters[f.key] as number | null,
+          project.parameters[f.key] as number | null,
+          f.unit,
+        ),
       })),
     ...(["pixel_format", "measured", "dof_confirmed", "trigger"] as const).map(
       (k, i) => ({

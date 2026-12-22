@@ -356,7 +356,7 @@ export function HardwareImport({
                     />
                   </div>
                   <p className="import-help">
-                    型号和厂家为必填项。未识别列可手动对应或忽略；数值按目标字段单位填写，不自动换算单位。Excel
+                    请依据对应型号规格表补录三维曝光上下限、编码器频率及外触发能力。相机额定带宽需同时标明带宽来源为“原厂规格”。未知值留空。型号和厂家为必填项。未识别列可手动对应或忽略；数值按目标字段单位填写，不自动换算单位。Excel
                     公式读取文件中已保存的结果。
                   </p>
                   {!inspection.headers.length || !inspection.total ? (

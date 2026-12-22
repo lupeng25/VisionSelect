@@ -81,6 +81,9 @@ pub fn fields(kind: Kind) -> Vec<Field> {
             ("zRepeatabilityUm", "Z 重复精度 / μm", true),
             ("profileDataIntervalUm", "轮廓数据间隔 / μm", true),
             ("scanRateMaxHz", "最高轮廓频率 / Hz", true),
+            ("exposureTimeMinUs", "最短曝光 / μs", true),
+            ("exposureTimeMaxUs", "最长曝光 / μs", true),
+            ("encoderRateMaxHz", "编码器频率上限 / Hz", true),
             ("profilePoints", "轮廓点数", true),
             ("supportsEncoder", "支持编码器", false),
             ("supportsExternalTrigger", "支持外部触发", false),
@@ -159,22 +162,33 @@ pub fn read(payload: &Value) -> Result<Table> {
                 "\t" => b'\t',
                 _ => return Err("不支持的分隔符".into()),
             };
+            // csv 的记录位置可能停在 CRLF 中间或前置空行。按字节偏移定位首个非换行字节。
+            let source = content.trim_start_matches('\u{feff}');
+            let mut cursor = 0;
+            let mut line = 1;
             let mut reader = csv::ReaderBuilder::new()
                 .has_headers(false)
                 .flexible(true)
                 .delimiter(delimiter)
                 .trim(csv::Trim::All)
-                .from_reader(content.trim_start_matches('\u{feff}').as_bytes());
+                .from_reader(source.as_bytes());
             let mut rows = Vec::new();
             for row in reader.records() {
                 let record = row.map_err(|e| format!("CSV 格式错误：{e}"))?;
-                rows.push((
-                    record
-                        .position()
-                        .map(|p| p.line() as usize)
-                        .unwrap_or(rows.len() + 1),
-                    record.iter().map(str::to_owned).collect(),
-                ));
+                let bytes = source.as_bytes();
+                let mut start = record.position().map_or(cursor, |pos| pos.byte() as usize);
+                while matches!(bytes.get(start), Some(b'\n' | b'\r')) {
+                    start += 1;
+                }
+                while cursor < start {
+                    if bytes[cursor] == b'\n'
+                        || (bytes[cursor] == b'\r' && bytes.get(cursor + 1) != Some(&b'\n'))
+                    {
+                        line += 1;
+                    }
+                    cursor += 1;
+                }
+                rows.push((line, record.iter().map(str::to_owned).collect()));
                 if rows.len() > 101_000 {
                     return Err("表格超过十万条数据限制".into());
                 }
@@ -323,6 +337,7 @@ pub fn parse(payload: &Value) -> Result<ParsedHardwareRows> {
                 } else {
                     let text = match (key.as_str(), text) {
                         ("lens_type", "远心" | "远心镜头") => "Telecentric",
+                        ("lens_type", "物方远心" | "物方远心镜头") => "ObjectTelecentric",
                         ("lens_type", "双远心") => "BiTelecentric",
                         ("lens_type", "定焦" | "定焦镜头") => "Fixed",
                         ("lens_type", "线扫" | "线扫镜头") => "LineScan",

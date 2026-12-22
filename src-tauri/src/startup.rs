@@ -23,6 +23,9 @@ impl StoreState {
     }
 
     pub(crate) fn dispatch(&self, operation: &str, payload: Value) -> Result<Value, String> {
+        if let Some(result) = Store::compute(operation, &payload) {
+            return result;
+        }
         self.dispatch_with_timeout(operation, payload, Duration::from_secs(120))
     }
 

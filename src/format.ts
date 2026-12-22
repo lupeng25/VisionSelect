@@ -2,9 +2,11 @@ import type { Hardware, Parameters } from "./types";
 export const format = (n: number | null | undefined, digits = 2) =>
   n == null || !Number.isFinite(n)
     ? "—"
-    : new Intl.NumberFormat("zh-CN", { maximumFractionDigits: digits }).format(
-        n,
-      );
+    : Math.abs(n) > 0 && Math.abs(n) < 10 ** -digits
+      ? Number(n.toPrecision(5)).toString()
+      : new Intl.NumberFormat("zh-CN", {
+          maximumFractionDigits: digits,
+        }).format(n);
 export const spec = (h: Hardware | null | undefined, key: string) => {
   const value = h?.specs[key];
   return value == null || value === ""
@@ -34,7 +36,17 @@ export const lensTypeDisplay: Record<string, string> = {
 };
 export const specNumber = (h: Hardware | null | undefined, key: string) => {
   const value = Number(h?.specs[key]);
-  return Number.isFinite(value) && value > 0 ? value : null;
+  const raw = h?.specs[key];
+  if (
+    (typeof raw !== "number" && typeof raw !== "string") ||
+    String(raw).trim() === ""
+  )
+    return null;
+  return Number.isFinite(value) &&
+    (value > 0 ||
+      (value === 0 && ["wd_tolerance_mm", "telecentricity_deg"].includes(key)))
+    ? value
+    : null;
 };
 export function summary(h: Hardware): string {
   if (h.kind === "camera")
@@ -51,7 +63,7 @@ export function summary(h: Hardware): string {
     const magnification = spec(h, "pmag");
     const catalogMagnification = spec(h, "catalog_magnification");
     const distance = spec(h, "nominal_wd_mm");
-    if (type.includes("telecentric"))
+    if (type.includes("telecentric") || type.includes("远心"))
       return `远心 ${magnification ? `${magnification}×` : "倍率待确认"} · WD ${distance ? `${distance} mm` : "待确认"}`;
     if (type === "fixedmagnification" && magnification)
       return `定倍率 ${magnification}× · WD ${distance || "待确认"} mm`;
@@ -229,20 +241,30 @@ export const fields: Record<string, Field[]> = {
     },
   ],
 };
+export function fieldValid(f: Field, p: Parameters) {
+  const value = p[f.key];
+  if ((f.optional || f.key === "scan_distance") && value == null) return true;
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= f.min &&
+    value <= (f.max ?? 1e8) &&
+    (!["pulses", "per_profile"].includes(f.key) || Number.isInteger(value))
+  );
+}
 export function inputError(p: Parameters): string | null {
   for (const f of Object.values(fields).flat()) {
     const value = p[f.key];
-    if (f.optional && value == null) continue;
-    if (f.key === "scan_distance" && value === null) continue;
-    if (
-      typeof value !== "number" ||
-      !Number.isFinite(value) ||
-      value < f.min ||
-      value > (f.max ?? 1e8)
-    )
+    if (!fieldValid(f, p)) {
+      if (
+        ["pulses", "per_profile"].includes(f.key) &&
+        typeof value === "number" &&
+        Number.isFinite(value) &&
+        !Number.isInteger(value)
+      )
+        return f.title + "必须为整数。";
       return "请填写有效的" + f.title + "。";
-    if (["pulses", "per_profile"].includes(f.key) && !Number.isInteger(value))
-      return f.title + "必须为整数。";
+    }
   }
   return null;
 }
