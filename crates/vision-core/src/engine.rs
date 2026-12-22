@@ -266,14 +266,7 @@ fn imaging(project: &Project, e: &mut Evaluation) {
         ),
     );
     let diagonal = sensor_x.zip(sensor_y).map(|(x, y)| x.hypot(y));
-    let circle = match (
-        number(l, "image_circle_mm"),
-        number(l, "max_sensor_diagonal_mm"),
-    ) {
-        (Some(a), Some(b)) => Some(a.min(b)),
-        (Some(a), None) => Some(a),
-        (None, b) => b,
-    };
+    let circle = l.and_then(Hardware::usable_diagonal);
     bound(
         e,
         "image_circle",

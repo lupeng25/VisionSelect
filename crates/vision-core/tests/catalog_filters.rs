@@ -202,3 +202,28 @@ fn invalid_or_cross_category_filters_fail_explicitly() {
         assert!(Filters::parse(&value, &schema).is_err());
     }
 }
+
+#[test]
+fn candidate_lenses_use_the_stricter_diagonal_and_correct_model() {
+    let tele = filters(
+        Kind::Lens,
+        json!({"choices":{"optical_family":"telecentric"},"ranges":{"usable_diagonal_mm":{"min":11},"pmag":{"max":0.5}}}),
+    );
+    assert!(tele.matches(&hardware(
+        Kind::Lens,
+        json!({"lens_type":"物方远心","max_sensor_diagonal_mm":11,"pmag":0.5})
+    )));
+    assert!(!tele.matches(&hardware(Kind::Lens,json!({"lens_type":"BiTelecentric","image_circle_mm":12,"max_sensor_diagonal_mm":10,"pmag":0.3}))));
+    let fixed = filters(
+        Kind::Lens,
+        json!({"choices":{"optical_family":"fixed_focal"},"ranges":{"focal_length_mm":{"max":25}}}),
+    );
+    assert!(!fixed.matches(&hardware(
+        Kind::Lens,
+        json!({"lens_type":"LineScan","focal_length_mm":25})
+    )));
+    assert!(fixed.matches(&hardware(
+        Kind::Lens,
+        json!({"lens_type":"Fixed","focal_length_mm":25})
+    )));
+}

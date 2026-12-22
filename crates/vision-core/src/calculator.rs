@@ -1,6 +1,8 @@
 use crate::{Result, engine::frame_bytes};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+mod planning;
+use planning::{LensReview, MotionPlan, Recording, SamplingGoal, Stream};
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -36,7 +38,8 @@ pub struct ResolutionInput {
     pub object_width: f64,
     pub object_height: f64,
     pub margin: f64,
-    pub pixel_limit: f64,
+    pub pixel_limit: Option<f64>,
+    pub sampling_goal: Option<SamplingGoal>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
@@ -59,6 +62,7 @@ pub struct OpticsInput {
     pub fov_width: Option<f64>,
     pub fov_height: Option<f64>,
     pub magnification: Option<f64>,
+    pub review: Option<LensReview>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -68,17 +72,18 @@ pub struct MotionInput {
     pub exposure: f64,
     pub blur: f64,
     pub fps: f64,
+    pub plan: Option<MotionPlan>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct DataInput {
-    pub resolution_x: f64,
-    pub resolution_y: f64,
-    pub pixel_format: String,
-    pub fps: f64,
-    pub duration_seconds: f64,
+    #[serde(flatten)]
+    pub primary: Stream,
+    pub duration_seconds: Option<f64>,
     pub bandwidth_mbps: f64,
     pub utilization_percent: f64,
+    #[serde(flatten)]
+    pub recording: Recording,
 }
 
 #[derive(Debug, Serialize)]
@@ -183,7 +188,10 @@ fn resolution(p: ResolutionInput) -> Result<CalculationResult> {
     positive(p.object_width, "工件宽度")?;
     positive(p.object_height, "工件高度")?;
     range(p.margin, "单边余量", 0., 1e8)?;
-    positive(p.pixel_limit, "像素当量上限")?;
+    let (limit, basis) = match p.sampling_goal {
+        Some(goal) => goal.limit()?,
+        None => (required(p.pixel_limit, "像素当量上限")?, None),
+    };
     let (w, h) = (
         p.object_width + 2. * p.margin,
         p.object_height + 2. * p.margin,
@@ -193,11 +201,8 @@ fn resolution(p: ResolutionInput) -> Result<CalculationResult> {
         p.sensor.resolution_x * sampling / 1000.,
         p.sensor.resolution_y * sampling / 1000.,
     );
-    let (nx, ny) = (
-        count_ceil(w * 1000. / p.pixel_limit),
-        count_ceil(h * 1000. / p.pixel_limit),
-    );
-    let passed = within(sampling, p.pixel_limit);
+    let (nx, ny) = (count_ceil(w * 1000. / limit), count_ceil(h * 1000. / limit));
+    let passed = within(sampling, limit);
     let mut r = CalculationResult::new(
         if passed { "passed" } else { "failed" },
         if passed {
@@ -234,7 +239,21 @@ fn resolution(p: ResolutionInput) -> Result<CalculationResult> {
         "覆盖视场是保持相机纵横比的目标值，不是所选镜头的实测结果。采样密度不能替代测量精度。"
             .into(),
     ];
-    r.apply = json!({"width":p.object_width,"height":p.object_height,"margin":p.margin,"pixel":p.pixel_limit});
+    r.apply =
+        json!({"width":p.object_width,"height":p.object_height,"margin":p.margin,"pixel":limit});
+    if let Some((size, label)) = basis {
+        r.metric("pixel_budget", "换算像素当量上限", Some(limit), "μm/px", 5);
+        r.metric(
+            "feature_pixels",
+            label,
+            Some(size * 1000. / sampling),
+            "px",
+            3,
+        );
+        r.formulas
+            .push("像素当量上限 = 输入尺寸 mm × 1000 ÷ 期望覆盖像素数".into());
+        r.notes.insert(0,"按用户分配的采样预算初选。检测对比度、标定误差、镜头畸变和重复性需另行实测，不保证精度。".into());
+    }
     r.apply_description = "应用工件宽度、高度、单边余量和像素当量上限".into();
     Ok(r)
 }
@@ -265,8 +284,9 @@ fn optics(p: OpticsInput) -> Result<CalculationResult> {
         }
         Distance => {
             let f = required(p.focal_mm, "镜头焦距")?;
-            let m = maximum_m.unwrap();
-            (m, Some(f / m), Some(f))
+            let d = (f / maximum_m.unwrap())
+                .max(p.review.as_ref().and_then(|v| v.wd_min).unwrap_or(0.));
+            (f / d, Some(d), Some(f))
         }
         TelecentricFov => (required(p.magnification, "远心倍率")?, None, None),
         Magnification => (maximum_m.unwrap(), None, None),
@@ -293,7 +313,7 @@ fn optics(p: OpticsInput) -> Result<CalculationResult> {
         Focal => r.metric("focal", "覆盖两轴的焦距上限（估算）", focal, "mm", 3),
         Distance => r.metric(
             "distance",
-            "覆盖两轴的最小工作距离（估算）",
+            "满足覆盖和安装下限的工作距离（估算）",
             distance,
             "mm",
             3,
@@ -331,7 +351,7 @@ fn optics(p: OpticsInput) -> Result<CalculationResult> {
         vec![
             "视场 ≈ 传感器有效尺寸 × 工作距离 ÷ 焦距".into(),
             "焦距上限 ≈ 工作距离 × min（传感器宽 ÷ 视场宽，传感器高 ÷ 视场高）".into(),
-            "最小工作距离 ≈ 焦距 × max（视场宽 ÷ 传感器宽，视场高 ÷ 传感器高）".into(),
+            "最小工作距离 ≈ 焦距 × max（视场宽 ÷ 传感器宽，视场高 ÷ 传感器高），若低于安装下限则按下限复算".into(),
         ]
     };
     r.notes = if telecentric {
@@ -341,6 +361,16 @@ fn optics(p: OpticsInput) -> Result<CalculationResult> {
     };
     r.notes
         .push("此处计算不会改写硬件快照，也不会把估算视场标记为实测视场。".into());
+    if let Some(review) = p.review {
+        review.check(
+            &mut r,
+            m,
+            distance,
+            focal,
+            sx.hypot(sy),
+            p.sensor.pixel_size_um,
+        )?;
+    }
     if let Some(d) = distance {
         r.apply = json!({"distance":d});
         r.apply_description = "仅应用工作距离；焦距或型号需在资料库中选择".into();
@@ -348,7 +378,9 @@ fn optics(p: OpticsInput) -> Result<CalculationResult> {
     Ok(r)
 }
 
-fn motion(p: MotionInput) -> Result<CalculationResult> {
+fn motion(mut p: MotionInput) -> Result<CalculationResult> {
+    let plan = p.plan.take().unwrap_or_default();
+    let cadence = plan.resolve(&mut p)?;
     positive(p.sampling_um, "物方像素当量")?;
     range(p.speed, "运动速度", 0., 1e8)?;
     positive(p.exposure, "曝光时间")?;
@@ -403,68 +435,16 @@ fn motion(p: MotionInput) -> Result<CalculationResult> {
             "当前速度为 0，拖影约束无上限（显示为 —），仍需满足帧周期。".into(),
         );
     }
+    plan.check(&mut r, &p, cadence, limit)?;
     r.apply = json!({"speed":p.speed,"exposure":p.exposure,"blur":p.blur,"fps":p.fps});
-    r.apply_description = "应用运动速度、曝光时间、允许拖影和目标帧率".into();
+    if r.apply_description.is_empty() {
+        r.apply_description = "应用运动速度、曝光时间、允许拖影和目标帧率".into();
+    }
     Ok(r)
 }
 
 fn data(p: DataInput) -> Result<CalculationResult> {
-    pixels(p.resolution_x, p.resolution_y)?;
-    positive(p.fps, "目标帧率")?;
-    positive(p.duration_seconds, "记录时长")?;
-    positive(p.bandwidth_mbps, "链路额定带宽")?;
-    range(p.utilization_percent, "可用带宽比例", 1., 100.)?;
-    let bytes = frame_bytes(p.resolution_x, p.resolution_y, &p.pixel_format)
-        .ok_or("不支持的像素格式，请选择明确的传输格式。")?;
-    let capacity = p.bandwidth_mbps * p.utilization_percent / 100.;
-    let throughput = bytes * p.fps / 1e6;
-    let frames = count_ceil(p.fps * p.duration_seconds);
-    let passed = within(throughput, capacity);
-    let mut r = CalculationResult::new(
-        if passed { "passed" } else { "failed" },
-        if passed {
-            "图像载荷在设定可用带宽内"
-        } else {
-            "图像载荷超过设定可用带宽"
-        },
-    );
-    r.metric("payload", "图像传输载荷", Some(throughput), "MB/s", 3);
-    r.metric(
-        "storage",
-        "原始图像存储量",
-        Some(frames * bytes / 1e9),
-        "GB",
-        4,
-    );
-    r.metric("frame_size", "单帧图像大小", Some(bytes / 1e6), "MB", 6);
-    r.metric("frame_count", "完整图像帧数", Some(frames), "帧", 0);
-    r.metric(
-        "usable_bandwidth",
-        "设定可用带宽",
-        Some(capacity),
-        "MB/s",
-        3,
-    );
-    r.metric(
-        "max_fps",
-        "带宽允许的理论帧率",
-        Some(capacity * 1e6 / bytes),
-        "fps",
-        3,
-    );
-    r.formulas = vec![
-        "单帧字节 = 向上取整（每行像素 × 传输位数 ÷ 8）× 行数".into(),
-        "载荷 MB/s = 单帧字节 × 帧率 ÷ 1,000,000".into(),
-        "存储 GB = 单帧字节 × 向上取整（帧率 × 秒数）÷ 1,000,000,000".into(),
-    ];
-    r.notes = vec![
-        "Mono10 / Mono12 使用 16 位容器；Mono10p / Mono12p 为打包传输，按整行字节对齐估算。".into(),
-        "MB、GB 均使用十进制单位；不含压缩、协议开销、额外行填充、Chunk 数据和文件元数据。".into(),
-        "理论帧率仅由带宽推算，相机本身的曝光、读出和接口配置还会限制实际帧率。".into(),
-    ];
-    r.apply = json!({"fps":p.fps,"pixel_format":p.pixel_format});
-    r.apply_description = "仅应用目标帧率和像素格式，手动分辨率不覆盖所选相机".into();
-    Ok(r)
+    p.calculate()
 }
 
 // 只消除乘除运算在整数边界的浮点舍入误差。

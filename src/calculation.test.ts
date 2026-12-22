@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   defaultCalculation,
+  calculationInput,
+  lensValues,
   restoreCalculation,
   formatCalculation,
 } from "./calculation";
@@ -34,5 +36,82 @@ describe("独立计算草稿恢复", () => {
     expect(restored.motion).not.toHaveProperty("injected");
     expect(restored.optics.method).toBe("fov");
     expect(restored.data.pixel_format).toBe("Mono8");
+  });
+});
+
+describe("选型条件换算与草稿兼容", () => {
+  it("旧草稿保留直接输入，畸形选项回退，新增多组相机安全恢复", () => {
+    const d = restoreCalculation(
+      JSON.stringify({
+        version: 1,
+        active: "data",
+        data: {
+          fps: 20,
+          layout: "independent",
+          policy: "unsupported",
+          extra: [
+            {
+              count: 3,
+              pixel_format: "Mono8",
+              file_mb: 0.5,
+              fps: 10,
+              resolution_x: 1000,
+              resolution_y: 500,
+            },
+          ],
+        },
+        motion: { min_exposure: 5 },
+      }),
+    );
+    expect(d.resolution.goal).toBe("direct");
+    expect(d.motion.rateMode).toBe("manual");
+    expect(d.motion.min_exposure).toBe(5);
+    expect(d.data.policy).toBe("all");
+    expect(calculationInput(d)).toMatchObject({
+      independent: true,
+      fps: 20,
+      extra: [{ count: 3, file_mb: 0.5 }],
+    });
+  });
+  it("每秒和每分钟的产能输入分开保留，接口按十进制 MB/s 换算", () => {
+    const d = structuredClone(defaultCalculation);
+    d.active = "motion";
+    d.motion.rateMode = "per_second";
+    d.motion.pieces_second = 12;
+    d.motion.pieces = null;
+    d.motion.fps = null;
+    expect(calculationInput(d)).toMatchObject({
+      plan: { rate: { mode: "per_second", pieces: 12 } },
+    });
+    d.active = "data";
+    d.data.link = "gige25";
+    d.data.bandwidth_mbps = null;
+    expect(calculationInput(d)).toMatchObject({ bandwidth_mbps: 312.5 });
+  });
+  it("切换光学模型后仅校核可用条件，未确认景深不可自动带入", () => {
+    const d = structuredClone(defaultCalculation);
+    d.active = "optics";
+    d.optics.method = "telecentric_fov";
+    d.optics.coc_px = 1;
+    d.optics.f_number = 2;
+    d.optics.angle = 0;
+    expect(calculationInput(d)).toMatchObject({
+      review: { f_number: null, coc_px: null, angle: 0 },
+    });
+    expect(
+      lensValues({
+        kind: "lens",
+        id: "l",
+        model: "a",
+        manufacturer: "b",
+        origin: "测试",
+        specs: {
+          image_circle_mm: 14,
+          max_sensor_diagonal_mm: 11,
+          dof_mm: 20,
+          distortion_percent: -0.1,
+        },
+      }),
+    ).toMatchObject({ circle_mm: 11, dof_mm: null, distortion: 0.1 });
   });
 });

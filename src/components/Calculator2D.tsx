@@ -1,3 +1,17 @@
+import { calculationInput, candidateRanges, lensValues } from "../calculation";
+import {
+  sensorFields,
+  valid,
+  Choices,
+  ExtraStreams,
+  NumericFields,
+  streamError,
+  motionGroups,
+  dataGroups,
+  opticalReview,
+  type Field,
+  type Group,
+} from "./CalculationFields";
 import { useEffect, useRef, useState } from "react";
 import { useCompactLayout } from "../useCompactLayout";
 import {
@@ -35,67 +49,66 @@ import {
 const tools = {
   resolution: {
     title: "视场与分辨率",
-    subtitle: "从工件与采样要求推算像素",
+    subtitle: "从缺陷、公差或定位要求推算像素",
     icon: Ruler,
   },
   optics: {
     title: "镜头与工作距离",
-    subtitle: "视场、焦距与倍率相互推算",
+    subtitle: "推算焦距与倍率，校核景深和像圈",
     icon: Focus,
   },
   motion: {
     title: "运动与曝光",
-    subtitle: "控制运动拖影与曝光时间",
+    subtitle: "从产能与带速推算帧率和曝光",
     icon: Gauge,
   },
   data: {
     title: "传输与存储",
-    subtitle: "估算图像载荷与记录容量",
+    subtitle: "多相机带宽、写盘与留存容量",
     icon: Database,
   },
 };
-interface Field {
-  key: string;
-  title: string;
-  unit: string;
-  min?: number;
-  max?: number;
-  integer?: boolean;
-}
-const sensorFields: Field[] = [
-  {
-    key: "resolution_x",
-    title: "水平有效像素",
-    unit: "px",
-    min: 1,
-    max: 1e6,
-    integer: true,
-  },
-  {
-    key: "resolution_y",
-    title: "垂直有效像素",
-    unit: "px",
-    min: 1,
-    max: 1e6,
-    integer: true,
-  },
-  { key: "pixel_size_um", title: "像元尺寸", unit: "μm" },
-];
 const fovFields: Field[] = [
   { key: "fov_width", title: "目标视场宽度", unit: "mm" },
   { key: "fov_height", title: "目标视场高度", unit: "mm" },
 ];
-function groups(draft: CalculationDraft): { title: string; fields: Field[] }[] {
+function groups(draft: CalculationDraft): Group[] {
+  const { goal } = draft.resolution;
+  const budget: Field[] =
+    goal === "direct"
+      ? [{ key: "pixel_limit", title: "像素当量上限", unit: "μm/px" }]
+      : [
+          {
+            key: "size_mm",
+            title:
+              goal === "defect"
+                ? "最小缺陷尺寸"
+                : goal === "measurement"
+                  ? "公差全宽"
+                  : "允许定位误差",
+            unit: "mm",
+          },
+          { key: "pixels", title: "期望覆盖像素数", unit: "px" },
+        ];
   switch (draft.active) {
     case "resolution":
       return [
         {
           title: "现场需求",
+          choices: ["goal"],
+          note:
+            goal === "measurement"
+              ? "±0.02 mm 请填写全宽 0.04 mm。覆盖像素数为采样预算，精度需实测。"
+              : goal === "position"
+                ? "按允许的单侧位置偏差分配像素数，另需核对标定与重复性。"
+                : goal === "defect"
+                  ? "输入需辨认的最小尺寸（如划痕宽度）。所需像素数依据对比度和算法试验确定。"
+                  : undefined,
           fields: [
             { key: "object_width", title: "工件宽度", unit: "mm" },
             { key: "object_height", title: "工件高度", unit: "mm" },
             { key: "margin", title: "单边余量", unit: "mm", min: 0 },
-            { key: "pixel_limit", title: "像素当量上限", unit: "μm/px" },
+            ...budget,
           ],
         },
         { title: "待评估相机", fields: sensorFields },
@@ -122,62 +135,15 @@ function groups(draft: CalculationDraft): { title: string; fields: Field[] }[] {
       return [
         { title: "已知光学条件", fields: opticalFields },
         { title: "相机传感器", fields: sensorFields },
+        opticalReview(["magnification", "telecentric_fov"].includes(method)),
       ];
     }
     case "motion":
-      return [
-        {
-          title: "成像与运动",
-          fields: [
-            { key: "sampling_um", title: "物方像素当量", unit: "μm/px" },
-            { key: "speed", title: "运动速度", unit: "mm/s", min: 0 },
-          ],
-        },
-        {
-          title: "采集要求",
-          fields: [
-            { key: "exposure", title: "曝光时间", unit: "μs" },
-            { key: "blur", title: "允许拖影", unit: "px" },
-            { key: "fps", title: "目标帧率", unit: "fps" },
-          ],
-        },
-      ];
+      return motionGroups(draft.motion);
     case "data":
-      return [
-        {
-          title: "图像与记录",
-          fields: [
-            ...sensorFields.slice(0, 2),
-            { key: "fps", title: "目标帧率", unit: "fps" },
-            { key: "duration_seconds", title: "记录时长", unit: "s" },
-          ],
-        },
-        {
-          title: "链路预算",
-          fields: [
-            { key: "bandwidth_mbps", title: "链路额定带宽", unit: "MB/s" },
-            {
-              key: "utilization_percent",
-              title: "可用带宽比例",
-              unit: "%",
-              min: 1,
-              max: 100,
-            },
-          ],
-        },
-      ];
+      return dataGroups(draft.data);
   }
 }
-function valid(value: unknown, field: Field) {
-  return (
-    typeof value === "number" &&
-    Number.isFinite(value) &&
-    value >= (field.min ?? 0.000001) &&
-    value <= (field.max ?? 1e8) &&
-    (!field.integer || Number.isInteger(value))
-  );
-}
-
 function Geometry({ geometry }: { geometry: CalculationGeometry }) {
   const maxWidth = Math.max(geometry.width, geometry.required_width ?? 0);
   const maxHeight = Math.max(geometry.height, geometry.required_height ?? 0);
@@ -249,7 +215,12 @@ function Geometry({ geometry }: { geometry: CalculationGeometry }) {
 export function Calculator2D({
   project,
   onApply,
+  onFind,
 }: {
+  onFind: (
+    kind: "camera" | "lens",
+    ranges: Record<string, { min: string; max: string }>,
+  ) => void;
   project: Project;
   onApply: (patch: CalculationPatch) => void;
 }) {
@@ -285,12 +256,15 @@ export function Calculator2D({
   const invalid = groupList
     .flatMap((g) => g.fields)
     .find((f) => !valid(values[f.key], f));
-  const input = JSON.stringify({ kind: active, ...draft[active] });
-  const error = invalid
-    ? `请填写有效的${invalid.title}${invalid.integer ? "（正整数）" : ""}。`
-    : failure?.input === input
-      ? failure.message
-      : "";
+  const input = JSON.stringify(calculationInput(draft));
+  const extraError = active === "data" ? streamError(draft.data.extra) : "";
+  const error =
+    extraError ||
+    (invalid
+      ? `请填写有效的${invalid.title}${invalid.integer ? "（正整数）" : ""}。`
+      : failure?.input === input
+        ? failure.message
+        : "");
   const result = !error && answer?.input === input ? answer.result : null;
   const pending = !error && !result;
   const applicationError = result ? calculationApplyError(result.apply) : null;
@@ -316,7 +290,7 @@ export function Calculator2D({
     }
   }, [draft]);
   useEffect(() => {
-    if (invalid) return;
+    if (invalid || extraError) return;
     let current = true;
     const timeout = setTimeout(() => {
       request<CalculationResult>("calculate_2d", { input: JSON.parse(input) })
@@ -334,9 +308,34 @@ export function Calculator2D({
       current = false;
       clearTimeout(timeout);
     };
-  }, [input, invalid]);
+  }, [input, invalid, extraError]);
 
   function update(key: string, value: number | string | null) {
+    if (
+      active === "optics" &&
+      draft.optics.dof_mm != null &&
+      [
+        "method",
+        "f_number",
+        "distance_mm",
+        "focal_mm",
+        "magnification",
+        "nominal_wd",
+        "fov_width",
+        "fov_height",
+        "resolution_x",
+        "resolution_y",
+        "pixel_size_um",
+        "wd_min",
+      ].includes(key)
+    ) {
+      setDraft((d) => ({
+        ...d,
+        optics: { ...d.optics, [key]: value, dof_mm: null },
+      }));
+      setSource("光学条件已改变，已清除原条件下的景深，请重新核实。");
+      return;
+    }
     setDraft((d) => ({ ...d, [active]: { ...d[active], [key]: value } }));
     setSource("手动调整中；计算结果不会自动改写当前方案。");
   }
@@ -399,9 +398,12 @@ export function Calculator2D({
           object_height: keep(p.height, d.resolution.object_height),
           margin: keep(p.margin, d.resolution.margin, true),
           pixel_limit: keep(p.pixel, d.resolution.pixel_limit),
+          goal: "direct",
         },
         optics: {
           ...d.optics,
+          ...(lens ? lensValues(lens) : {}),
+          height_range: keep(p.variation, d.optics.height_range, true),
           resolution_x: keep(rx, d.optics.resolution_x),
           resolution_y: keep(ry, d.optics.resolution_y),
           pixel_size_um: keep(pitch, d.optics.pixel_size_um),
@@ -416,6 +418,9 @@ export function Calculator2D({
           ...d.motion,
           sampling_um: keep(sampling, d.motion.sampling_um),
           speed: keep(p.speed, d.motion.speed, true),
+          rateMode: "manual",
+          max_fps: specNumber(camera, "max_fps"),
+          min_exposure: specNumber(camera, "exposureTimeMinUs"),
           exposure: keep(p.exposure, d.motion.exposure),
           blur: keep(p.blur, d.motion.blur),
           fps: keep(p.fps, d.motion.fps),
@@ -452,6 +457,7 @@ export function Calculator2D({
         resolution_x: d.resolution.resolution_x,
         resolution_y: d.resolution.resolution_y,
         pixel_size_um: d.resolution.pixel_size_um,
+        dof_mm: null,
         fov_width: fov.value,
         fov_height: fov.other,
         method: "focal",
@@ -459,6 +465,7 @@ export function Calculator2D({
     }));
     setSource("已带入所需视场与相机参数；输入工作距离后继续计算焦距。");
   }
+  const candidates = result ? candidateRanges(draft, result) : null;
   const StatusIcon =
     result?.status === "passed"
       ? CheckCircle2
@@ -612,45 +619,55 @@ export function Calculator2D({
               </select>
             </label>
           )}
-          {groupList.map((group) => (
-            <fieldset key={group.title}>
-              <legend>{group.title}</legend>
-              <div className="parameter-grid">
-                {group.fields.map((field) => {
-                  const value = values[field.key];
-                  const ok = valid(value, field);
-                  return (
-                    <label
-                      key={field.key}
-                      className={"parameter-field" + (!ok ? " invalid" : "")}
-                    >
-                      <span>{field.title}</span>
-                      <div>
-                        <input
-                          type="number"
-                          aria-label={field.title}
-                          aria-invalid={!ok}
-                          min={field.min ?? 0.000001}
-                          max={field.max ?? 1e8}
-                          step={field.integer ? 1 : "any"}
-                          value={typeof value === "number" ? value : ""}
-                          onChange={(e) =>
-                            update(
-                              field.key,
-                              Number.isFinite(e.target.valueAsNumber)
-                                ? e.target.valueAsNumber
-                                : null,
-                            )
-                          }
-                        />
-                        <span className="unit">{field.unit}</span>
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-          ))}
+          {groupList.map((group, index) => {
+            const content = (
+              <>
+                <div className="planning-selects">
+                  {group.choices?.map((name) => (
+                    <Choices
+                      key={name}
+                      name={name}
+                      value={String(values[name])}
+                      update={update}
+                    />
+                  ))}
+                </div>
+                <NumericFields
+                  values={values}
+                  fields={group.fields}
+                  update={update}
+                />
+                {group.note && <p className="planning-help">{group.note}</p>}
+              </>
+            );
+            return group.optional ? (
+              <details className="planning-extra" key={group.title}>
+                <summary>
+                  {group.title} · 选填
+                  {group.fields.some((f) => values[f.key] != null)
+                    ? "（已带入）"
+                    : ""}
+                </summary>
+                {content}
+              </details>
+            ) : (
+              <fieldset key={group.title}>
+                <legend>{group.title}</legend>
+                {content}
+                {active === "data" && index === 0 && (
+                  <ExtraStreams
+                    data={draft.data}
+                    change={(extra) => {
+                      setDraft((d) => ({ ...d, data: { ...d.data, extra } }));
+                      setSource(
+                        "多组相机仅用于系统估算，应用时只带入首组采集参数。",
+                      );
+                    }}
+                  />
+                )}
+              </fieldset>
+            );
+          })}
           <p className="calculation-input-note">
             <CircleHelp size={14} />
             {active === "motion"
@@ -752,6 +769,55 @@ export function Calculator2D({
               onClick={continueOptics}
             >
               用这个视场继续算镜头
+              <ArrowRight size={15} />
+            </button>
+          )}
+          {candidates && (
+            <button
+              className="calculation-next"
+              onClick={() =>
+                onFind(active === "resolution" ? "camera" : "lens", candidates)
+              }
+            >
+              {active === "resolution" ? "查看候选相机" : "查看候选镜头"}
+              <ArrowRight size={15} />
+            </button>
+          )}
+          {result && active === "optics" && (
+            <button
+              className="calculation-next"
+              onClick={() => {
+                const sampling = result.metrics.find(
+                  (m) => m.key === "sampling",
+                )?.value;
+                if (!sampling) return;
+                setDraft((d) => ({
+                  ...d,
+                  active: "motion",
+                  motion: { ...d.motion, sampling_um: sampling },
+                }));
+                setMobileView("inputs");
+                setSource("已带入计算像素当量，请核实实际成像与运动方向。");
+              }}
+            >
+              用此像素当量计算曝光
+              <ArrowRight size={15} />
+            </button>
+          )}
+          {result && active === "motion" && (
+            <button
+              className="calculation-next"
+              onClick={() => {
+                setDraft((d) => ({
+                  ...d,
+                  active: "data",
+                  data: { ...d.data, fps: result.apply.fps ?? null },
+                }));
+                setMobileView("inputs");
+                setSource("已带入首组单台帧率，请核对相机分辨率与传输格式。");
+              }}
+            >
+              用此帧率计算带宽
               <ArrowRight size={15} />
             </button>
           )}

@@ -60,6 +60,9 @@ export default function App() {
   const [route, setRoute] = useState<
     "workspace" | "calculator" | "catalog" | "projects"
   >("workspace");
+  const [candidates, setCandidates] = useState<
+    Record<string, { min: string; max: string }> | undefined
+  >();
   const [catalogKind, setCatalogKind] = useState<Kind | null>(null);
   const [result, setResult] = useState<{
     project: Project;
@@ -85,6 +88,7 @@ export default function App() {
   const [confirm, setConfirm] = useState<{
     title: string;
     text: string;
+    confirmLabel: string;
     action: () => void;
   } | null>(null);
   const [projectSearch, setProjectSearch] = useState("");
@@ -112,8 +116,9 @@ export default function App() {
     }
     setConfirm({
       title: "退出 VisionSelect？",
+      confirmLabel: "退出应用",
       text: dirty
-        ? "当前有未保存修改，建议返回保存方案后再退出。"
+        ? "当前修改尚未保存到方案库。建议先保存方案再退出。"
         : "已保存的方案保留在本机，可随时继续。",
       action: () => {
         void invoke("close_mobile_app").catch((e) =>
@@ -275,8 +280,9 @@ export default function App() {
           if (!dirty || closeAllowed.current) return;
           event.preventDefault();
           setConfirm({
-            title: "关闭当前方案？",
-            text: "当前修改尚未保存到方案库。关闭后可从本地草稿恢复；建议先保存。",
+            title: "退出 VisionSelect？",
+            confirmLabel: "退出应用",
+            text: "当前修改尚未保存到方案库。退出后可从本地草稿恢复，建议先保存。",
             action: () => {
               closeAllowed.current = true;
               void getCurrentWindow()
@@ -297,13 +303,14 @@ export default function App() {
       unlisten?.();
     };
   }, [dirty, notify]);
-  const guarded = (action: () => void) =>
+  const guarded = (confirmLabel: string, action: () => void) =>
     saving
       ? notify("正在保存，请稍候。", true)
       : dirty
         ? setConfirm({
             title: "离开当前方案？",
-            text: "当前有未保存修改。继续操作会替换工作台内容，请先保存需要保留的方案。",
+            text: "当前有未保存修改，切换方案后会丢失。",
+            confirmLabel,
             action,
           })
         : action();
@@ -402,6 +409,7 @@ export default function App() {
         ...(hardware.kind === "lens" ? { dof_confirmed: false } : {}),
       },
     });
+    setCandidates(undefined);
     setCatalogKind(null);
     setRoute("workspace");
     if (!reset) notify("已加入 " + hardware.model + "，正在按当前条件校核。");
@@ -632,7 +640,7 @@ export default function App() {
                 title="新建方案"
                 aria-label="新建方案"
                 onClick={() =>
-                  guarded(() => {
+                  guarded("放弃修改并新建", () => {
                     const next = newProject();
                     setRevision(null);
                     setConflict(false);
@@ -738,6 +746,10 @@ export default function App() {
         {route === "calculator" && (
           <Calculator2D
             project={project}
+            onFind={(kind, ranges) => {
+              setCandidates(ranges);
+              setCatalogKind(kind);
+            }}
             onApply={(patch) => {
               const reset = updateProject({
                 ...project,
@@ -783,7 +795,9 @@ export default function App() {
               </div>
               <button
                 className="secondary"
-                onClick={() => guarded(() => input.current?.click())}
+                onClick={() =>
+                  guarded("选择文件并导入", () => input.current?.click())
+                }
               >
                 <Upload size={15} />
                 导入方案
@@ -818,6 +832,7 @@ export default function App() {
                       onClick={() =>
                         setConfirm({
                           title: "删除这个已保存方案？",
+                          confirmLabel: "确认删除",
                           text:
                             p.name +
                             " 将从方案库删除。当前工作台与导出文件不受影响。",
@@ -847,7 +862,11 @@ export default function App() {
                       hour12: false,
                     })}
                   </p>
-                  <button onClick={() => guarded(() => void open(p.id))}>
+                  <button
+                    onClick={() =>
+                      guarded("放弃修改并打开", () => void open(p.id))
+                    }
+                  >
                     继续编辑
                     <ArrowRight size={16} />
                   </button>
@@ -948,7 +967,7 @@ export default function App() {
               className="secondary"
               onClick={() => {
                 setMobileMenu(false);
-                guarded(() => {
+                guarded("放弃修改并新建", () => {
                   const next = newProject();
                   setRevision(null);
                   setConflict(false);
@@ -1003,12 +1022,20 @@ export default function App() {
       {catalogKind && (
         <Modal
           title={"选择" + titles[catalogKind]}
-          subtitle="查看规格后加入当前方案。替换设备不会修改原始资料。"
+          subtitle={
+            candidates
+              ? "已按计算结果初筛，可调整条件。请核对接口、实际成像与安装条件。选择设备仅更新工作台硬件，计算草稿另行应用。"
+              : "查看规格后加入当前方案。替换设备不会修改原始资料。"
+          }
           wide
-          onClose={() => setCatalogKind(null)}
+          onClose={() => {
+            setCandidates(undefined);
+            setCatalogKind(null);
+          }}
         >
           <HardwareLibrary
             initialKind={catalogKind}
+            initialRanges={candidates}
             onChoose={choose}
             onNotice={notify}
             onImported={() => void refresh()}
@@ -1021,7 +1048,7 @@ export default function App() {
             <p>{confirm.text}</p>
             <div className="dialog-actions">
               <button className="secondary" onClick={() => setConfirm(null)}>
-                返回
+                取消
               </button>
               <button
                 className="primary"
@@ -1031,7 +1058,7 @@ export default function App() {
                   action();
                 }}
               >
-                继续操作
+                {confirm.confirmLabel}
               </button>
             </div>
           </div>

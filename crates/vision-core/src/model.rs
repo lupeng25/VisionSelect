@@ -83,6 +83,16 @@ impl Hardware {
             _ => None,
         }
     }
+    pub(crate) fn usable_diagonal(&self) -> Option<f64> {
+        match (
+            self.number("image_circle_mm"),
+            self.number("max_sensor_diagonal_mm"),
+        ) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (Some(a), None) => Some(a),
+            (None, b) => b,
+        }
+    }
     pub fn telecentric(&self) -> bool {
         matches!(
             crate::catalog_filter::canonical("lens_type", &self.text("lens_type"))

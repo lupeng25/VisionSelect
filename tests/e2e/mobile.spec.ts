@@ -72,7 +72,7 @@ test("安卓桥接返回键关闭浮层、返回工作台，退出需确认", as
   await expect(
     page.getByRole("dialog", { name: "退出 VisionSelect？" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "继续操作", exact: true }).click();
+  await page.getByRole("button", { name: "退出应用", exact: true }).click();
   expect(
     await page.evaluate(() =>
       (window as any).__nativeCalls.includes("close_mobile_app"),
@@ -346,7 +346,7 @@ for (const [name, width, height] of [
       .click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "继续操作", exact: true })
+      .getByRole("button", { name: "确认删除", exact: true })
       .click();
     expect(errors).toEqual([]);
   });

@@ -55,11 +55,13 @@ export const hardwareIcons = {
 };
 export function HardwareLibrary({
   initialKind,
+  initialRanges,
   onChoose,
   onNotice,
   onImported,
 }: {
   initialKind: Kind;
+  initialRanges?: CatalogFilterDraft["ranges"];
   onChoose: (h: Hardware) => void;
   onNotice: (text: string, error?: boolean) => void;
   onImported: () => void;
@@ -71,7 +73,21 @@ export function HardwareLibrary({
   >(
     () =>
       Object.fromEntries(
-        kinds.map((k) => [k, emptyCatalogFilters()]),
+        kinds.map((k) => [
+          k,
+          {
+            ...emptyCatalogFilters(),
+            ranges: k === initialKind && initialRanges ? initialRanges : {},
+            choices:
+              k === "lens" && k === initialKind && initialRanges
+                ? {
+                    optical_family: initialRanges.pmag
+                      ? "telecentric"
+                      : "fixed_focal",
+                  }
+                : {},
+          },
+        ]),
       ) as Record<Kind, CatalogFilterDraft>,
   );
   const filters = filtersByKind[kind];

@@ -3279,3 +3279,71 @@ select {
   text-align: center;
   color: var(--muted);
 }
+
+.planning-selects:not(:empty) {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.planning-selects .calculation-select {
+  margin: 0;
+}
+.planning-help {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+  margin-top: 10px;
+}
+.planning-extra {
+  margin: 18px 20px;
+  border-top: 1px solid var(--seam);
+  padding-top: 14px;
+}
+.planning-extra summary {
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--accent);
+  line-height: 1.6;
+}
+.planning-extra[open] summary {
+  margin-bottom: 14px;
+}
+.stream-groups {
+  margin-top: 12px;
+}
+.stream-groups fieldset {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid var(--panel-line);
+  border-radius: 12px;
+  background: var(--surface-wash);
+}
+.stream-groups fieldset legend {
+  padding: 0 6px;
+}
+.stream-groups .parameter-grid {
+  margin: 10px 0;
+}
+.calculation-inputs .parameter-field > span {
+  height: auto;
+  white-space: normal;
+  line-height: 1.5;
+}
+.calculation-inputs .parameter-field {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.calculation-inputs .select-field select {
+  max-width: 100%;
+  min-width: 0;
+}
+.calculation-inputs .parameter-field input::placeholder {
+  font-size: 12px;
+  color: var(--muted);
+}
+.calculation-results .calculation-next {
+  white-space: normal;
+}

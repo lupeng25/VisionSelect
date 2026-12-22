@@ -194,7 +194,11 @@ test("无效参数阻止保存导出，取消离开保留当前方案", async ({
   ).toBeDisabled();
   await page.getByRole("button", { name: "新建方案", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("当前有未保存修改");
-  await page.getByRole("button", { name: "返回", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("button", { name: "放弃修改并新建" }),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
   await expect(page.getByRole("spinbutton", { name: "工件宽度" })).toHaveValue(
     "",
   );

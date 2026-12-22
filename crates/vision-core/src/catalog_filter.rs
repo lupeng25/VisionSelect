@@ -137,6 +137,14 @@ pub fn definitions(kind: Kind) -> Vec<Definition> {
             ("pmag", "远心倍率", "×", Range, true),
             ("image_circle_mm", "像圈直径", "mm", Range, false),
             (
+                "usable_diagonal_mm",
+                "可覆盖传感器对角线",
+                "mm",
+                Range,
+                false,
+            ),
+            ("optical_family", "镜头计算模型", "", Choice, false),
+            (
                 "max_sensor_diagonal_mm",
                 "适配靶面对角线",
                 "mm",
@@ -233,6 +241,9 @@ impl Filters {
 }
 
 fn numeric(item: &Hardware, key: &str) -> Option<f64> {
+    if key == "usable_diagonal_mm" {
+        return item.usable_diagonal();
+    }
     if key == "megapixels" {
         return numeric(item, "resolution_x")
             .zip(numeric(item, "resolution_y"))
@@ -243,6 +254,16 @@ fn numeric(item: &Hardware, key: &str) -> Option<f64> {
 }
 
 fn choices(item: &Hardware, key: &str) -> BTreeMap<String, String> {
+    if key == "optical_family" {
+        let kind = if item.telecentric() {
+            ("telecentric", "远心系列")
+        } else if canonical("lens_type", &item.text("lens_type")).0 == "fixed_focal" {
+            ("fixed_focal", "定焦系列")
+        } else {
+            return BTreeMap::new();
+        };
+        return BTreeMap::from([(kind.0.into(), kind.1.into())]);
+    }
     let Some(value) = item.specs.get(key) else {
         return BTreeMap::new();
     };
