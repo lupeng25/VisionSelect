@@ -827,10 +827,6 @@ export function Workbench({
                 </div>
               )}
           </div>
-          <p className="inspection-note">
-            <CircleHelp size={13} />
-            工程校核辅助判断，最终以厂家资料及现场验证为准。
-          </p>
         </section>
       </div>
     </div>
