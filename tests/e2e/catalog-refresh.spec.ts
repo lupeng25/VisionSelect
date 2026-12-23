@@ -7,15 +7,21 @@ test("官网增量资料与来源说明进入真实 Rust 资料库", async ({
   const bootstrap = await request
     .post("http://127.0.0.1:4318/api/bootstrap", { data: {} })
     .then((response) => response.json());
-  expect(bootstrap.counts.camera).toBeGreaterThanOrEqual(1553);
-  expect(bootstrap.counts.lens).toBeGreaterThanOrEqual(1809);
-  expect(bootstrap.counts.light).toBeGreaterThanOrEqual(2180);
-  expect(bootstrap.counts.three_d).toBeGreaterThanOrEqual(268);
+  expect(bootstrap.counts.camera).toBeGreaterThanOrEqual(2123);
+  expect(bootstrap.counts.lens).toBeGreaterThanOrEqual(2736);
+  expect(bootstrap.counts.light).toBeGreaterThanOrEqual(2193);
+  expect(bootstrap.counts.three_d).toBeGreaterThanOrEqual(294);
 
   await page.goto("/");
   await page.getByRole("button", { name: "硬件资料库", exact: true }).click();
   const search = page.getByRole("textbox", { name: "搜索硬件" });
   const details = page.getByLabel("设备详细规格");
+
+  await search.fill("a2A1920-160umBAS");
+  await page.getByRole("button", { name: /a2A1920-160umBAS Basler/ }).click();
+  await expect(details).toContainText("docs.baslerweb.com/a2a1920-160umbas");
+  await expect(details).toContainText("164 fps");
+  await expect(details).toContainText("完整阵列 1936×1216");
 
   await search.fill("MV-CH1050-10YM-M58S-NL");
   await page

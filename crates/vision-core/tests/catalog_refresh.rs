@@ -3,6 +3,117 @@ use serde_json::json;
 use vision_core::{catalog, model::Kind, store::Store};
 
 #[test]
+fn december_catalog_has_unique_ids_sources_and_selectable_specs() {
+    use std::collections::HashSet;
+    use vision_core::{engine, model::Project};
+
+    let items = catalog::built_in().unwrap();
+    let mut ids = HashSet::new();
+    let mut previous = HashSet::new();
+    let mut added = HashSet::new();
+    let mut count = 0;
+    for item in &items {
+        assert!(ids.insert(&item.id), "重复设备 {}", item.id);
+        let (date, source) = if item.kind == Kind::ThreeD {
+            ("sourceDate", "sourceUrl")
+        } else {
+            ("source_date", "source_url")
+        };
+        if item.text(date) == "2026-12-23" {
+            count += 1;
+            assert!(item.text(source).starts_with("https://"), "{}", item.id);
+            added.insert(item.manufacturer.as_str());
+        } else {
+            previous.insert(item.manufacturer.as_str());
+        }
+    }
+    assert_eq!(count, 1536);
+    assert_eq!(
+        added.difference(&previous).copied().collect::<Vec<_>>(),
+        ["Basler"]
+    );
+    assert_eq!(
+        items.iter().filter(|h| h.manufacturer == "Basler").count(),
+        427
+    );
+    let find = |model: &str| items.iter().find(|h| h.model == model).unwrap();
+    let camera = find("a2A1920-160umBAS");
+    assert_eq!(camera.number("max_fps"), Some(164.));
+    assert_eq!(camera.number("bandwidth_mbps"), None);
+    assert_eq!(camera.text("lens_mount"), "C");
+    let mut project = Project::default();
+    project.hardware[0] = Some(camera.clone());
+    project.hardware[1] = Some(find("OPT-CH05-65C-F11").clone());
+    project.parameters.distance = 65.;
+    let result = engine::evaluate(&project).unwrap();
+    assert!((result.fov_x.unwrap() - 13.248).abs() < 1e-6);
+    assert!((result.fov_y.unwrap() - 8.28).abs() < 1e-6);
+    project.hardware[1] = Some(find("XF-PTL05582-M95-12-VI").clone());
+    assert_eq!(engine::evaluate(&project).unwrap().fov_x, None);
+    assert_eq!(find("XF-PTI020-(C)").number("wavelength_nm"), None);
+    assert_eq!(find("MV-DB500S-S").number("xFovFarMm"), None);
+    assert_eq!(find("SRI6180").number("referenceDistanceMm"), Some(175.));
+}
+
+#[test]
+fn december_upgrade_preserves_custom_camera_and_fills_missing_models_once() {
+    let directory = tempfile::tempdir().unwrap();
+    Store::open(directory.path()).unwrap();
+    let db = rusqlite::Connection::open(directory.path().join("visionselect.sqlite")).unwrap();
+    db.execute(
+        "DELETE FROM metadata WHERE key='builtin_catalog_20261223'",
+        [],
+    )
+    .unwrap();
+    let removed = db
+        .execute(
+            "DELETE FROM hardware
+         WHERE json_extract(document, '$.specs.source_date') = '2026-12-23'
+            OR json_extract(document, '$.specs.sourceDate') = '2026-12-23'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(removed, 1536);
+    let custom = catalog::from_specs(
+        Kind::Camera,
+        json!({"manufacturer":"Basler","model":"a2A1920-160umBAS","pixel_size_um":4.2})
+            .as_object()
+            .unwrap()
+            .clone(),
+        "用户导入",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO hardware(id,kind,manufacturer,model,document) VALUES(?1,?2,?3,?4,?5)",
+        params![
+            custom.id,
+            custom.kind.key(),
+            custom.manufacturer,
+            custom.model,
+            serde_json::to_string(&custom).unwrap()
+        ],
+    )
+    .unwrap();
+    drop(db);
+    for _ in 0..2 {
+        let mut store = Store::open(directory.path()).unwrap();
+        let counts = store
+            .dispatch("bootstrap", json!({"compact":true}))
+            .unwrap();
+        assert_eq!(
+            counts["counts"],
+            json!({"camera":2123,"lens":2736,"light":2193,"three_d":294})
+        );
+        let page = store
+            .dispatch("catalog", json!({"kind":"camera","search":custom.model}))
+            .unwrap();
+        assert_eq!(page["total"], 1);
+        assert_eq!(page["items"][0]["origin"], "用户导入");
+        assert_eq!(page["items"][0]["specs"]["pixel_size_um"], 4.2);
+    }
+}
+
+#[test]
 fn verified_batch_keeps_only_confirmed_specifications() {
     let cameras = catalog::verified_cameras().unwrap();
     assert_eq!(cameras.len(), 3);
@@ -142,7 +253,7 @@ fn old_records_show_missing_provenance_without_claiming_a_model_source() {
                         .starts_with("https://en.daheng-imaging.com/")
             })
             .count(),
-        350
+        357
     );
     assert_eq!(lens_backlog, 973);
     assert_eq!(
@@ -154,7 +265,11 @@ fn old_records_show_missing_provenance_without_claiming_a_model_source() {
     );
     let coolens: Vec<_> = builtin
         .iter()
-        .filter(|item| item.kind == Kind::Lens && item.manufacturer == "COOLENS")
+        .filter(|item| {
+            item.kind == Kind::Lens
+                && item.manufacturer == "COOLENS"
+                && item.text("source_date") != "2026-12-23"
+        })
         .collect();
     assert_eq!(coolens.len(), 752);
     assert!(coolens.iter().all(|item| {
@@ -181,13 +296,13 @@ fn old_records_show_missing_provenance_without_claiming_a_model_source() {
                         .starts_with("https://www.hikrobotics.com/en/machinevision/productdetail/")
             })
             .count(),
-        31
+        44
     );
     let daheng_lenses: Vec<_> = builtin
         .iter()
         .filter(|item| item.kind == Kind::Lens && item.manufacturer == "Daheng Imaging")
         .collect();
-    assert_eq!(daheng_lenses.len(), 30);
+    assert_eq!(daheng_lenses.len(), 41);
     assert!(daheng_lenses.iter().all(|item| {
         item.text("source_url")
             .starts_with("https://en.daheng-imaging.com/")
@@ -201,7 +316,7 @@ fn mvotem_light_sources_are_available_in_fresh_and_existing_libraries() {
         .iter()
         .filter(|item| item.kind == Kind::Light && !item.text("wavelength_status").is_empty())
         .collect();
-    assert_eq!(without_single_wavelength.len(), 771);
+    assert_eq!(without_single_wavelength.len(), 784);
     assert!(
         without_single_wavelength
             .iter()
@@ -381,8 +496,8 @@ fn verified_batch_migrates_old_library_without_overwriting_user_model() {
 
     let mut store = Store::open(directory.path()).unwrap();
     let counts = store.dispatch("bootstrap", json!({})).unwrap();
-    assert_eq!(counts["counts"]["camera"], 1553);
-    assert_eq!(counts["counts"]["three_d"], 268);
+    assert_eq!(counts["counts"]["camera"], 2123);
+    assert_eq!(counts["counts"]["three_d"], 294);
     let existing = store
         .dispatch(
             "catalog",

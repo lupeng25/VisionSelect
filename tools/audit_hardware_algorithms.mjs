@@ -25,7 +25,7 @@ async function api(operation, payload = {}) {
 const bootstrap = await api('bootstrap');
 assert.equal(path.resolve(bootstrap.data_directory).toLowerCase(),
   path.join(temporary, 'data').toLowerCase(), '请使用专用审计资料库');
-assert.deepEqual(bootstrap.counts, { camera: 1553, lens: 1809, light: 2180, three_d: 268 });
+assert.deepEqual(bootstrap.counts, { camera: 2123, lens: 2736, light: 2193, three_d: 294 });
 const makeProject = (parameters = {}, hardware = [null, null, null, null], mode = 'imaging') => ({
   ...structuredClone(bootstrap.default_project), mode, name: '硬件算法核对', hardware,
   parameters: { ...bootstrap.default_project.parameters, ...parameters },

@@ -8,7 +8,7 @@ fn daheng_db_fields_follow_verified_model_pages_and_keep_unverified_values_out_o
         .iter()
         .filter(|item| item.kind == Kind::Camera && item.manufacturer == "Daheng Imaging")
         .collect();
-    assert_eq!(daheng.len(), 554);
+    assert_eq!(daheng.len(), 561);
     assert_eq!(
         daheng
             .iter()

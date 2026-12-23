@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const data = path.join(root, "resources", "data");
 const output = path.join(root, ".codex_tmp", "hardware-full-audit", "report.json");
-const reviewSheet = path.join(root, "docs", "全库硬件核对明细_20260928.csv");
+const reviewSheet = path.join(root, ".codex_tmp", "hardware-full-audit", "全库硬件核对明细.csv");
 
 function parseCsv(text) {
   const rows = [];
@@ -54,11 +54,14 @@ const datasets = [
   ["lens", "mvotem_lenses.csv"],
   ["lens", "guiguang_lenses.csv"],
   ["light", "lights.csv"],
+  ["camera", "cameras_20261223.csv"],
+  ["lens", "lenses_20261223.csv"],
+  ["light", "lights_20261223.csv"],
 ];
 const devices = [];
 for (const [kind, file] of datasets)
   for (const specs of await readCsv(file)) devices.push({ kind, file, specs });
-for (const file of ["three_d_cameras.json", "verified_three_d_20260928.json"]) {
+for (const file of ["three_d_cameras.json", "verified_three_d_20260928.json", "three_d_20261223.json"]) {
   const document = JSON.parse(await readFile(path.join(data, file), "utf8"));
   if (document.schemaVersion !== 1 || !Array.isArray(document.cameras))
     throw new Error(`${file}：3D 数据结构不受支持`);

@@ -26,18 +26,24 @@ $cameraRows = @(
     @(Import-Csv 'resources/data/cameras.csv') +
     @(Import-Csv 'resources/data/verified_cameras_20260928.csv') +
     @(Import-Csv 'resources/data/hikrobot_cameras_20260928.csv') +
-    @(Import-Csv 'resources/data/daheng_cameras_20260928.csv')
+    @(Import-Csv 'resources/data/daheng_cameras_20260928.csv') +
+    @(Import-Csv 'resources/data/cameras_20261223.csv')
 )
 $lensRows = @(
     @(Import-Csv 'resources/data/lenses.csv') +
     @(Import-Csv 'resources/data/canrill_lenses.csv') +
     @(Import-Csv 'resources/data/mvotem_lenses.csv') +
-    @(Import-Csv 'resources/data/guiguang_lenses.csv')
+    @(Import-Csv 'resources/data/guiguang_lenses.csv') +
+    @(Import-Csv 'resources/data/lenses_20261223.csv')
 )
-$lightRows = @(Import-Csv 'resources/data/lights.csv')
+$lightRows = @(
+    @(Import-Csv 'resources/data/lights.csv') +
+    @(Import-Csv 'resources/data/lights_20261223.csv')
+)
 $threeDRows = @(
     @((Get-Content 'resources/data/three_d_cameras.json' -Raw | ConvertFrom-Json).cameras) +
-    @((Get-Content 'resources/data/verified_three_d_20260928.json' -Raw | ConvertFrom-Json).cameras)
+    @((Get-Content 'resources/data/verified_three_d_20260928.json' -Raw | ConvertFrom-Json).cameras) +
+    @((Get-Content 'resources/data/three_d_20261223.json' -Raw | ConvertFrom-Json).cameras)
 )
 $local = @{
     hikrobot_camera = Get-ModelSet @($cameraRows | Where-Object manufacturer -eq 'Hikrobot')

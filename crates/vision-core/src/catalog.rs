@@ -100,7 +100,33 @@ pub(crate) const BATCHES: &[(&str, BatchLoader)] = &[
     ("builtin_verified_three_d_20260928", verified_three_d),
     ("builtin_hikrobot_cameras_20260928", hikrobot_cameras),
     ("builtin_daheng_cameras_20260928", daheng_cameras),
+    ("builtin_catalog_20261223", catalog_20261223),
 ];
+
+fn catalog_20261223() -> Result<Vec<Hardware>> {
+    let mut items = Vec::new();
+    for (kind, csv) in [
+        (
+            Kind::Camera,
+            include_str!("../../../resources/data/cameras_20261223.csv"),
+        ),
+        (
+            Kind::Lens,
+            include_str!("../../../resources/data/lenses_20261223.csv"),
+        ),
+        (
+            Kind::Light,
+            include_str!("../../../resources/data/lights_20261223.csv"),
+        ),
+    ] {
+        items.extend(parse_csv(kind, csv, "内置资料")?);
+    }
+    items.extend(parse_three_d(
+        include_str!("../../../resources/data/three_d_20261223.json"),
+        "内置资料",
+    )?);
+    Ok(items)
+}
 
 pub fn built_in() -> Result<Vec<Hardware>> {
     let mut items = parse_csv(

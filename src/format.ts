@@ -75,6 +75,8 @@ export function summary(h: Hardware): string {
       return `${type === "tubelens" ? "管镜" : "组合光学组件"} · 配置需核对`;
     const focal = spec(h, "focal_length_mm");
     const circle = spec(h, "image_circle_mm");
+    if (type === "linescan" && magnification && !focal)
+      return `线扫镜头 · ${magnification}× · WD ${distance || "待确认"} mm`;
     if (type === "linescan")
       return `线扫镜头 · ${focal ? `${focal} mm 焦距` : "焦距待确认"}`;
     return focal
@@ -83,7 +85,7 @@ export function summary(h: Hardware): string {
   }
   if (h.kind === "light")
     return (
-      spec(h, "color") +
+      (spec(h, "color") || "颜色待确认") +
       " · " +
       spec(h, "active_width_mm") +
       " × " +
@@ -340,6 +342,8 @@ export const specificationLabels: Record<string, string> = {
   xFovReferenceMm: "参考截面 X 视场 / mm",
   xFovNearMm: "近端 X 视场 / mm",
   xFovFarMm: "远端 X 视场 / mm",
+  yFovNearMm: "近端 Y 视场 / mm",
+  yFovFarMm: "远端 Y 视场 / mm",
   yFovReferenceMm: "参考截面 Y 视场 / mm",
   zMeasurementRangeMm: "Z 量程 / mm",
   zRepeatabilityUm: "Z 重复精度 / μm",

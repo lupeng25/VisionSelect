@@ -84,20 +84,26 @@ fn new_lenses_reach_existing_library_without_overwriting_a_user_record() {
     let database = directory.path().join("visionselect.sqlite");
     let connection = rusqlite::Connection::open(&database).unwrap();
     connection
-        .execute("DELETE FROM hardware WHERE manufacturer='灿锐光学'", [])
-        .unwrap();
-    connection
-        .execute("DELETE FROM hardware WHERE manufacturer='慕藤光'", [])
-        .unwrap();
-    connection
         .execute(
-            "DELETE FROM hardware WHERE manufacturer='桂林桂光仪器有限公司'",
+            "DELETE FROM hardware WHERE kind='lens' AND manufacturer='灿锐光学'",
             [],
         )
         .unwrap();
     connection
         .execute(
-            "DELETE FROM metadata WHERE key IN ('builtin_canrill_lenses_20260928','builtin_mvotem_lenses_20260928','builtin_guiguang_lenses_20260928')",
+            "DELETE FROM hardware WHERE kind='lens' AND manufacturer='慕藤光'",
+            [],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "DELETE FROM hardware WHERE kind='lens' AND manufacturer='桂林桂光仪器有限公司'",
+            [],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "DELETE FROM metadata WHERE key IN ('builtin_canrill_lenses_20260928','builtin_mvotem_lenses_20260928','builtin_guiguang_lenses_20260928','builtin_catalog_20261223')",
             [],
         )
         .unwrap();
@@ -169,7 +175,7 @@ fn new_lenses_reach_existing_library_without_overwriting_a_user_record() {
     let mut store = Store::open(directory.path()).unwrap();
     assert_eq!(
         store.dispatch("bootstrap", json!({})).unwrap()["counts"]["lens"],
-        1809
+        2736
     );
     let page = store
         .dispatch(

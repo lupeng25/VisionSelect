@@ -318,10 +318,10 @@ fn reports_escape_names_and_include_reproducible_parameters() {
 fn catalog_preserves_all_builtin_devices_and_unknown_fields() {
     let all = catalog::built_in().unwrap();
     for (kind, count) in [
-        (Kind::Camera, 1553),
-        (Kind::Lens, 1809),
-        (Kind::Light, 2180),
-        (Kind::ThreeD, 268),
+        (Kind::Camera, 2123),
+        (Kind::Lens, 2736),
+        (Kind::Light, 2193),
+        (Kind::ThreeD, 294),
     ] {
         assert_eq!(all.iter().filter(|h| h.kind == kind).count(), count);
     }
@@ -394,7 +394,7 @@ fn hardware_import_previews_backs_up_then_commits_once() {
     let count: i64 = backup
         .query_row("SELECT COUNT(*) FROM hardware", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(count, 5810);
+    assert_eq!(count, 7346);
     assert_eq!(store.dispatch("catalog", query).unwrap()["total"], 1);
     assert!(
         store
@@ -426,7 +426,7 @@ fn failed_or_duplicate_import_does_not_change_catalog() {
     }
     assert_eq!(
         store.dispatch("bootstrap", json!({})).unwrap()["counts"]["lens"],
-        1809
+        2736
     );
     assert!(
         store
