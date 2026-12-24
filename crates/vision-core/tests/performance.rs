@@ -138,3 +138,50 @@ fn initial_database_is_complete_and_user_changes_survive_reopening() {
         count - 1
     );
 }
+
+#[cfg(windows)]
+#[test]
+fn bundled_seed_matches_the_dynamic_catalog_and_never_overwrites_an_existing_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let seed = Store::compressed_seed().unwrap();
+    let truncated = &seed[..seed.len() - 4];
+    assert!(Store::open_with_seed(dir.path(), Some(truncated)).is_err());
+    assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+    let mut store = Store::open_with_seed(dir.path(), Some(&seed)).unwrap();
+    let project = Project::default();
+    store.save(&project).unwrap();
+    drop(store);
+    let control = tempfile::tempdir().unwrap();
+    drop(Store::open(control.path()).unwrap());
+    let db = Connection::open(dir.path().join("visionselect.sqlite")).unwrap();
+    db.execute(
+        "ATTACH DATABASE ?1 AS reference",
+        [control.path().join("visionselect.sqlite").to_str().unwrap()],
+    )
+    .unwrap();
+    for table in ["hardware", "metadata"] {
+        for (a, b) in [("main", "reference"), ("reference", "main")] {
+            let sql = format!(
+                "SELECT count(*) FROM (SELECT * FROM {a}.{table} EXCEPT SELECT * FROM {b}.{table})"
+            );
+            assert_eq!(db.query_row(&sql, [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        }
+    }
+    assert_eq!(
+        db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        "ok"
+    );
+    db.execute("DELETE FROM hardware WHERE manufacturer='Basler'", [])
+        .unwrap();
+    drop(db);
+    let mut reopened = Store::open_with_seed(dir.path(), Some(truncated)).unwrap();
+    let page = reopened
+        .dispatch("catalog", json!({"kind":"camera","manufacturer":"Basler"}))
+        .unwrap();
+    assert_eq!(page["total"], 0);
+    let loaded = reopened
+        .dispatch("load_project", json!({"id":project.id}))
+        .unwrap();
+    assert_eq!(loaded, json!(project));
+}

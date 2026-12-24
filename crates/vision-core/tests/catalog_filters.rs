@@ -227,3 +227,52 @@ fn candidate_lenses_use_the_stricter_diagonal_and_correct_model() {
         json!({"lens_type":"Fixed","focal_length_mm":25})
     )));
 }
+
+#[test]
+fn indexed_pages_match_reference_filtering_for_every_category() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    for (kind, conditions) in [
+        (
+            Kind::Camera,
+            json!({"choices":{"color_mode":"Mono","shutter_type":"Global"},"ranges":{"megapixels":{"min":1},"max_fps":{"max":100}}}),
+        ),
+        (
+            Kind::Lens,
+            json!({"choices":{"lens_mount":"C"},"ranges":{"focal_length_mm":{"min":12,"max":35},"min_wd_mm":{}}}),
+        ),
+        (Kind::Light, json!({"choices":{"color":"blue"}})),
+        (Kind::ThreeD, json!({"choices":{"supportsEncoder":null}})),
+    ] {
+        let mut all = Vec::new();
+        loop {
+            let page = store
+                .dispatch(
+                    "catalog",
+                    json!({"kind":kind,"offset":all.len(),"limit":100}),
+                )
+                .unwrap();
+            let items: Vec<Hardware> = serde_json::from_value(page["items"].clone()).unwrap();
+            all.extend(items);
+            if all.len() == page["total"].as_u64().unwrap() as usize {
+                break;
+            }
+        }
+        let reference = filters(kind, conditions.clone());
+        let expected: Vec<_> = all.iter().filter(|item| reference.matches(item)).collect();
+        assert!(!expected.is_empty(), "{kind:?}");
+        for offset in [0, 1, 60, expected.len(), 99999] {
+            let page = store
+                .dispatch(
+                    "catalog",
+                    json!({"kind":kind,"offset":offset,"limit":11,"filters":conditions}),
+                )
+                .unwrap();
+            assert_eq!(page["total"], expected.len());
+            assert_eq!(
+                page["items"],
+                json!(expected.iter().skip(offset).take(11).collect::<Vec<_>>())
+            );
+        }
+    }
+}

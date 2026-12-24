@@ -59,6 +59,8 @@ npm run desktop:build
 
 桌面性能回归可用 `node tools/measure_desktop.cjs target/release/visionselect-desktop.exe`，在独立数据目录测量启动、页面交互、方案分页和并发导入。环境要求、指标口径和优化前后对比见[桌面性能验证](docs/桌面性能验证.md)。
 
+产品库性能回归在同一命令后加 `--catalog`，可用 `--baseline 旧版EXE路径` 交替对比相同产品库的两个版本。首次分类查询、重复筛选、界面响应和启动结果见[产品库性能优化与复测](docs/产品库性能优化.md)。
+
 Windows 启动对照使用 `pwsh -NoProfile -File tools/measure_startup.ps1 -Executable target/release/visionselect-desktop.exe`。默认在系统应用数据目录下创建隔离样本。可用 `-Baseline` 对照旧版、用 `-CpuCount 2` 限制逻辑处理器。磁盘分组、分段耗时和复测命令见[启动性能复测](docs/启动性能复测.md)。
 
 窗口关闭回归可在本机 Windows 桌面会话中运行 `pwsh -NoProfile -File tools/test_desktop_close.ps1`；指定其他构建时使用 `-Executable` 参数。脚本只操作自行启动的隔离验证窗口，检查直接关闭、保存后关闭以及未保存时的确认和取消。

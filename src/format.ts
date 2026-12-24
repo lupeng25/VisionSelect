@@ -1,12 +1,23 @@
 import type { Hardware, Parameters } from "./types";
+// 少量固定的小数位数在工作台和整页设备列表中反复使用。
+const formatters = new Map<number, Intl.NumberFormat>();
+function numberFormat(digits: number) {
+  let formatter = formatters.get(digits);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat("zh-CN", {
+      maximumFractionDigits: digits,
+    });
+    formatters.set(digits, formatter);
+  }
+  return formatter;
+}
+
 export const format = (n: number | null | undefined, digits = 2) =>
   n == null || !Number.isFinite(n)
     ? "—"
     : Math.abs(n) > 0 && Math.abs(n) < 10 ** -digits
       ? Number(n.toPrecision(5)).toString()
-      : new Intl.NumberFormat("zh-CN", {
-          maximumFractionDigits: digits,
-        }).format(n);
+      : numberFormat(digits).format(n);
 export const spec = (h: Hardware | null | undefined, key: string) => {
   const value = h?.specs[key];
   return value == null || value === ""

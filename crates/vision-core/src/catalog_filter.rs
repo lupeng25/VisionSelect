@@ -46,9 +46,11 @@ pub struct Definition {
     pub max: Option<f64>,
     pub known_count: usize,
     #[serde(skip)]
-    choices: BTreeMap<String, (String, usize)>,
+    choices: BTreeMap<String, (String, Vec<usize>)>,
     #[serde(skip)]
-    missing: usize,
+    missing: Vec<usize>,
+    #[serde(skip)]
+    numbers: Vec<f64>,
 }
 
 impl Definition {
@@ -70,45 +72,55 @@ impl Definition {
             max: None,
             known_count: 0,
             choices: BTreeMap::new(),
-            missing: 0,
+            missing: Vec::new(),
+            numbers: Vec::new(),
         }
     }
     pub fn observe(&mut self, item: &Hardware) {
         match self.control {
             Control::Range => {
-                if let Some(value) = numeric(item, self.key) {
+                // 行号与资料库顺序一致。缺失值不参与任何有效范围。
+                let value = numeric(item, self.key);
+                self.numbers.push(value.unwrap_or(f64::NAN));
+                if let Some(value) = value {
                     self.min = Some(self.min.map_or(value, |v| v.min(value)));
                     self.max = Some(self.max.map_or(value, |v| v.max(value)));
                     self.known_count += 1;
                 }
             }
             Control::Choice => {
+                let row = self.missing.len() + self.known_count;
                 let values = choices(item, self.key);
                 if values.is_empty() {
-                    self.missing += 1;
+                    self.missing.push(row);
                 } else {
                     self.known_count += 1;
                 }
                 for (key, label) in values {
-                    self.choices.entry(key).or_insert((label, 0)).1 += 1;
+                    self.choices
+                        .entry(key)
+                        .or_insert_with(|| (label, Vec::new()))
+                        .1
+                        .push(row);
                 }
             }
         }
     }
     pub fn finish(&mut self) {
-        self.options = std::mem::take(&mut self.choices)
-            .into_iter()
-            .map(|(value, (label, count))| Choice {
-                value: Some(value),
-                label,
-                count,
+        self.options = self
+            .choices
+            .iter()
+            .map(|(value, (label, rows))| Choice {
+                value: Some(value.clone()),
+                label: label.clone(),
+                count: rows.len(),
             })
             .collect();
-        if self.missing > 0 {
+        if !self.missing.is_empty() {
             self.options.push(Choice {
                 value: None,
                 label: "未公开".into(),
-                count: self.missing,
+                count: self.missing.len(),
             });
         }
     }
@@ -222,6 +234,54 @@ impl Filters {
         }
         Ok(filters)
     }
+
+    // 厂家与枚举值各自保存有序行号。先取最小集合，再求交集，始终保持原分页顺序。
+    // 只有 parse 校验过的字段才可进入这里。None 表示无需筛选，可直接截取整页。
+    pub(crate) fn matching_rows(
+        &self,
+        schema: &[Definition],
+        brand: Option<&[usize]>,
+    ) -> Option<Vec<usize>> {
+        let mut groups: Vec<&[usize]> = brand.into_iter().collect();
+        let mut ranges = Vec::new();
+        for field in schema {
+            if let Some(choice) = self.choices.get(field.key) {
+                groups.push(match choice {
+                    None => &field.missing,
+                    Some(key) => field
+                        .choices
+                        .get(key)
+                        .map_or(&[][..], |(_, rows)| rows.as_slice()),
+                });
+            }
+            if let Some(range) = self.ranges.get(field.key)
+                && (range.min.is_some() || range.max.is_some())
+            {
+                ranges.push((&field.numbers, range));
+            }
+        }
+        groups.sort_unstable_by_key(|rows| rows.len());
+        let mut rows = if let Some((first, rest)) = groups.split_first() {
+            let mut rows = first.to_vec();
+            for &other in rest {
+                let mut next = other.iter().peekable();
+                rows.retain(|row| {
+                    while next.next_if(|value| *value < row).is_some() {}
+                    next.peek() == Some(&row)
+                });
+            }
+            rows
+        } else {
+            let (values, _) = ranges.first()?;
+            (0..values.len()).collect()
+        };
+        for (values, range) in ranges {
+            let low = range.min.unwrap_or(f64::NEG_INFINITY);
+            let high = range.max.unwrap_or(f64::INFINITY);
+            rows.retain(|&row| values[row] >= low && values[row] <= high);
+        }
+        Some(rows)
+    }
     pub fn matches(&self, item: &Hardware) -> bool {
         self.choices.iter().all(|(key, expected)| {
             let values = choices(item, key);
@@ -297,11 +357,15 @@ fn choices(item: &Hardware, key: &str) -> BTreeMap<String, String> {
 }
 
 pub(crate) fn canonical(key: &str, raw: &str) -> (String, String) {
-    let value = raw
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase();
+    let raw = raw.trim();
+    let value = if raw.contains(char::is_whitespace) {
+        raw.split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    } else {
+        raw.to_lowercase()
+    };
     if matches!(
         value.as_str(),
         "unknown" | "n/a" | "na" | "未公开" | "未标注" | "未知" | "待确认" | "-" | "--"

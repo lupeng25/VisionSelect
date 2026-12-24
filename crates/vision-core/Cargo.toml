@@ -14,3 +14,6 @@ chrono.workspace = true
 tempfile.workspace = true
 base64 = "0.22"
 calamine = "0.36.1"
+
+[target.'cfg(windows)'.dependencies]
+flate2 = "1"

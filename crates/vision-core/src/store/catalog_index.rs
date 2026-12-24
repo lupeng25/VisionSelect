@@ -1,11 +1,15 @@
 use super::*;
-use std::collections::BTreeSet;
+use std::thread;
+
+type Entry = (Hardware, String);
+
 pub(super) struct CatalogIndex {
     version: i64,
-    entries: Vec<(Hardware, String)>,
-    brands: BTreeSet<String>,
+    entries: Vec<Entry>,
+    brands: BTreeMap<String, Vec<usize>>,
     schema: Vec<catalog_filter::Definition>,
 }
+
 fn append_value(text: &mut String, value: &Value) {
     match value {
         Value::Null => (),
@@ -29,31 +33,94 @@ fn append_value(text: &mut String, value: &Value) {
         }
     }
 }
+
+fn decode(document: &str) -> Result<Entry> {
+    let mut item: Hardware = serde_json::from_str(document).map_err(db_error)?;
+    // 旧资料库同样应用修正，查询不回写记录。
+    crate::catalog_corrections::apply(&mut item);
+    let mut text = String::with_capacity(document.len());
+    text.push_str(&item.manufacturer);
+    text.push(' ');
+    text.push_str(&item.model);
+    for v in item.specs.values() {
+        append_value(&mut text, v);
+    }
+    Ok((item, text.to_lowercase()))
+}
+
+// SQLite 只在当前线程读取。限制额外的原始文档和线程数量，按 SQL 顺序合并。
+fn decode_batch(batch: &[String], entries: &mut Vec<Entry>) -> Result<()> {
+    let workers = thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(4)
+        .min(batch.len().div_ceil(512));
+    if workers <= 1 {
+        for doc in batch {
+            entries.push(decode(doc)?);
+        }
+        return Ok(());
+    }
+    thread::scope(|scope| {
+        let mut parts = Vec::new();
+        for chunk in batch.chunks(batch.len().div_ceil(workers)) {
+            let parse = || {
+                chunk
+                    .iter()
+                    .map(|doc| decode(doc))
+                    .collect::<Result<Vec<_>>>()
+            };
+            // 系统线程资源不足时在本线程继续，无需重试数据库。
+            let task = thread::Builder::new().spawn_scoped(scope, parse);
+            parts.push((task, chunk));
+        }
+        for (task, chunk) in parts {
+            match task {
+                Ok(task) => entries.extend(task.join().map_err(|_| "解析设备资料失败")??),
+                Err(_) => {
+                    for doc in chunk {
+                        entries.push(decode(doc)?);
+                    }
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
 impl Store {
     fn build_index(&self, kind: Kind, version: i64) -> Result<CatalogIndex> {
         let mut schema = catalog_filter::definitions(kind);
         let mut entries = Vec::new();
-        let mut statement = self.connection.prepare("SELECT document FROM hardware WHERE kind=?1 ORDER BY manufacturer COLLATE NOCASE,model COLLATE NOCASE,id").map_err(|e|e.to_string())?;
-        let rows = statement
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT document FROM hardware WHERE kind=?1
+             ORDER BY manufacturer COLLATE NOCASE,model COLLATE NOCASE,id",
+            )
+            .map_err(db_error)?;
+        let mut rows = statement
             .query_map([kind.key()], |row| row.get::<_, String>(0))
-            .map_err(|e| e.to_string())?;
-        let mut brands = std::collections::BTreeSet::new();
-
-        for row in rows {
-            let mut item: Hardware = serde_json::from_str(&row.map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())?;
-            // 旧资料库同样应用修正，查询不回写记录；筛选、详情和新快照使用同一组值。
-            crate::catalog_corrections::apply(&mut item);
-            brands.insert(item.manufacturer.clone());
-
+            .map_err(db_error)?;
+        loop {
+            let batch = rows
+                .by_ref()
+                .take(4096)
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(db_error)?;
+            if batch.is_empty() {
+                break;
+            }
+            decode_batch(&batch, &mut entries)?;
+        }
+        let mut brands = BTreeMap::<String, Vec<usize>>::new();
+        for (row, (item, _)) in entries.iter().enumerate() {
+            brands
+                .entry(item.manufacturer.clone())
+                .or_default()
+                .push(row);
             for definition in &mut schema {
-                definition.observe(&item);
+                definition.observe(item);
             }
-            let mut text = format!("{} {}", item.manufacturer, item.model);
-            for v in item.specs.values() {
-                append_value(&mut text, v);
-            }
-            entries.push((item, text.to_lowercase()));
         }
         for definition in &mut schema {
             definition.finish();
@@ -65,6 +132,7 @@ impl Store {
             schema,
         })
     }
+
     pub(super) fn query(&mut self, payload: &Value) -> Result<Value> {
         let kind: Kind =
             serde_json::from_value(payload["kind"].clone()).map_err(|_| "请选择硬件类型")?;
@@ -78,6 +146,7 @@ impl Store {
             let index = self.build_index(kind, version)?;
             self.indexes.insert(kind, index);
         }
+
         let CatalogIndex {
             schema,
             entries,
@@ -86,30 +155,32 @@ impl Store {
         } = &self.indexes[&kind];
         let category_total = entries.len();
         let filters = catalog_filter::Filters::parse(&payload["filters"], schema)?;
-        let manufacturer = payload["manufacturer"].as_str().unwrap_or("");
+        let brand = payload["manufacturer"]
+            .as_str()
+            .filter(|value| !value.is_empty())
+            .map(|key| brands.get(key).map_or(&[][..], Vec::as_slice));
         let offset = payload["offset"].as_u64().unwrap_or(0).min(1_000_000) as usize;
         let limit = payload["limit"].as_u64().unwrap_or(60).clamp(1, 100) as usize;
-        let mut items = Vec::new();
-        let mut total = 0;
-        for (item, haystack) in entries {
-            if !manufacturer.is_empty() && item.manufacturer != manufacturer {
-                continue;
+        let mut rows = filters.matching_rows(schema, brand);
+        if !search.is_empty() {
+            let matches = |row: &usize| entries[*row].1.contains(&search);
+            match &mut rows {
+                Some(rows) => rows.retain(matches),
+                None => rows = Some((0..category_total).filter(matches).collect()),
             }
-
-            if !search.is_empty() && !haystack.contains(&search) {
-                continue;
-            }
-            if !filters.matches(item) {
-                continue;
-            }
-            if total >= offset && items.len() < limit {
-                items.push(item);
-            }
-            total += 1;
         }
-
+        // 无筛选翻页只访问当前页，筛选后的行号与原始目录保持同序。
+        let total = rows.as_ref().map_or(category_total, Vec::len);
+        let items = (offset..total.min(offset + limit))
+            .map(|i| {
+                let row = rows.as_ref().map_or(i, |matches| matches[i]);
+                &entries[row].0
+            })
+            .collect::<Vec<_>>();
+        let brands = brands.keys().collect::<Vec<_>>();
         Ok(
-            json!({"kind":kind,"items":items,"total":total,"category_total":category_total,"brands":brands,"offset":offset,"limit":limit,"filter_schema":schema}),
+            json!({"kind":kind,"items":items,"total":total,"category_total":category_total,
+            "brands":brands,"offset":offset,"limit":limit,"filter_schema":schema}),
         )
     }
 }

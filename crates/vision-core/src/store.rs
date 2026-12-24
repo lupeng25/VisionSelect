@@ -21,12 +21,29 @@ pub struct Store {
 }
 impl Store {
     pub fn open(directory: &Path) -> Result<Self> {
-        std::fs::create_dir_all(directory).map_err(|e| e.to_string())?;
-        let path = directory.join("visionselect.sqlite");
         #[cfg(windows)]
-        if !path.try_exists().map_err(db_error)? {
-            Self::seed_new_database(directory, &path)?;
+        {
+            Self::open_with_seed(directory, None)
         }
+        #[cfg(not(windows))]
+        {
+            std::fs::create_dir_all(directory).map_err(db_error)?;
+            Self::open_file(directory, &directory.join("visionselect.sqlite"))
+        }
+    }
+
+    // 预生成库仅用于首次建库。旧库（包括用户导入、备份恢复的库）仍按批次升级。
+    #[cfg(windows)]
+    pub fn open_with_seed(directory: &Path, seed: Option<&[u8]>) -> Result<Self> {
+        std::fs::create_dir_all(directory).map_err(db_error)?;
+        let path = directory.join("visionselect.sqlite");
+        if !path.try_exists().map_err(db_error)? {
+            Self::seed_new_database(directory, &path, seed)?;
+        }
+        Self::open_file(directory, &path)
+    }
+
+    fn open_file(directory: &Path, path: &Path) -> Result<Self> {
         let mut connection = Connection::open(path).map_err(db_error)?;
         connection
             .busy_timeout(std::time::Duration::from_secs(5))
@@ -50,9 +67,28 @@ impl Store {
         })
     }
 
-    // 首装时减少与 WebView2 争用磁盘。只有内置资料进入内存库，用户库始终按原路径打开。
+    // 构建时和开发模式共用迁移、修正与序列化逻辑，内存库不读取任何本地文件。
     #[cfg(windows)]
-    fn seed_new_database(directory: &Path, path: &Path) -> Result<()> {
+    fn builtin_database() -> Result<Connection> {
+        let mut database = Connection::open_in_memory().map_err(db_error)?;
+        Self::migrate(&mut database, 0)?;
+        Ok(database)
+    }
+
+    #[cfg(windows)]
+    pub fn compressed_seed() -> Result<Vec<u8>> {
+        use std::io::Write;
+        let database = Self::builtin_database()?;
+        database.execute_batch("VACUUM").map_err(db_error)?;
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder
+            .write_all(&database.serialize(rusqlite::MAIN_DB).map_err(db_error)?)
+            .map_err(db_error)?;
+        encoder.finish().map_err(db_error)
+    }
+
+    #[cfg(windows)]
+    fn seed_new_database(directory: &Path, path: &Path, seed: Option<&[u8]>) -> Result<()> {
         use std::io::{ErrorKind, Write};
         for suffix in ["-wal", "-shm", "-journal"] {
             if directory
@@ -63,11 +99,16 @@ impl Store {
                 return Ok(());
             }
         }
-        let mut database = Connection::open_in_memory().map_err(db_error)?;
-        Self::migrate(&mut database, 0)?;
         let mut file = tempfile::NamedTempFile::new_in(directory).map_err(db_error)?;
-        file.write_all(&database.serialize(rusqlite::MAIN_DB).map_err(db_error)?)
-            .map_err(db_error)?;
+        if let Some(seed) = seed {
+            // 写完并验证 gzip 校验码之后才能发布，损坏或截断时只丢弃临时文件。
+            let mut decoder = flate2::read::GzDecoder::new(seed);
+            std::io::copy(&mut decoder, &mut file).map_err(db_error)?;
+        } else {
+            let database = Self::builtin_database()?;
+            file.write_all(&database.serialize(rusqlite::MAIN_DB).map_err(db_error)?)
+                .map_err(db_error)?;
+        }
         file.as_file().sync_all().map_err(db_error)?;
         // 若另一个进程先完成，继续打开它发布的库，绝不替换。
         match file.persist_noclobber(path) {

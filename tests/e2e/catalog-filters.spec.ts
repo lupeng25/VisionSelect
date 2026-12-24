@@ -271,3 +271,19 @@ for (const modal of [false, true]) {
     });
   }
 }
+
+test("连续输入型号只显示最后一次搜索，清空后恢复分页", async ({ page }) => {
+  await open(page);
+  const box = page.getByRole("textbox", { name: "搜索硬件" });
+  await box.pressSequentially("VSFILTER-CAM-061", { delay: 12 });
+  await expect(page.locator(".model-link")).toHaveCount(1);
+  await expect(page.locator(".model-link")).toContainText("VSFILTER-CAM-061");
+  await box.fill("VSFILTER-CAM-002");
+  await box.fill("VSFILTER-CAM-001");
+  await expect(page.locator(".model-link")).toContainText("VSFILTER-CAM-001");
+  await page.getByRole("button", { name: "清空搜索" }).click();
+  await expect(page.locator(".model-link")).toHaveCount(60);
+  await expect(
+    page.getByRole("button", { name: "下一页", exact: true }),
+  ).toBeEnabled();
+});

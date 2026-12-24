@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { isDesktopApp } from "./platform";
 import { errorText } from "./api";
@@ -65,18 +66,13 @@ export function useTheme() {
       .getPropertyValue("--canvas")
       .trim();
     setWindowError("");
-    void import("@tauri-apps/api/window")
-      .then(async ({ getCurrentWindow }) => {
-        if (!current) return;
-        const window = getCurrentWindow();
-        await Promise.all([
-          window.setTheme(scheme),
-          window.setBackgroundColor(background),
-        ]);
-      })
-      .catch((error) => {
-        if (current) setWindowError("窗口外观同步失败：" + errorText(error));
-      });
+    const desktop = getCurrentWindow();
+    void Promise.all([
+      desktop.setTheme(scheme),
+      desktop.setBackgroundColor(background),
+    ]).catch((error) => {
+      if (current) setWindowError("窗口外观同步失败：" + errorText(error));
+    });
     return () => {
       current = false;
     };

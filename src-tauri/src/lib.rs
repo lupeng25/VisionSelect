@@ -194,7 +194,17 @@ pub fn run() {
                     #[cfg(windows)]
                     timing.show_loading(directory.as_ref().ok().cloned());
                     tauri::async_runtime::spawn_blocking(move || {
-                        state.initialize(|| directory.and_then(|path| Store::open(&path)));
+                        state.initialize(|| {
+                            let path = directory?;
+                            #[cfg(bundled_seed)]
+                            {
+                                const SEED: &[u8] =
+                                    include_bytes!(concat!(env!("OUT_DIR"), "/builtin.sqlite.gz"));
+                                Store::open_with_seed(&path, Some(SEED))
+                            }
+                            #[cfg(not(bundled_seed))]
+                            Store::open(&path)
+                        });
                         timing.mark(&timing.database);
                     });
                     Ok(())

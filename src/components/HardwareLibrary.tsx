@@ -1,5 +1,5 @@
 import { ImportProgress } from "./ImportProgress";
-import { useInputDelay } from "../useInputDelay";
+import { SEARCH_DELAY_MS, useInputDelay } from "../useInputDelay";
 import {
   useCallback,
   useEffect,
@@ -146,7 +146,7 @@ export function HardwareLibrary({
   const [importing, setImporting] = useState(false);
   const [tableFile, setTableFile] = useState<File | null>(null);
   const [importEntry, setImportEntry] = useState(false);
-  const { captureInput, takeDelay } = useInputDelay();
+  const { captureInput, takeDelay } = useInputDelay(SEARCH_DELAY_MS);
   const tableScroll = useRef<HTMLDivElement>(null);
   const listPosition = useRef(0);
   function selectHardware(item: Hardware) {

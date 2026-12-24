@@ -1,4 +1,6 @@
 import { StartupDetails, finishStartup } from "./StartupDetails";
+import type { loadWorkspace } from "./startup";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useDraftQueue } from "./useDraftQueue";
 import { ProjectList } from "./components/ProjectList";
 import { useInputDelay } from "./useInputDelay";
@@ -80,7 +82,11 @@ function LoadingScreen() {
   );
 }
 
-export default function App() {
+export default function App({
+  startup,
+}: {
+  startup: ReturnType<typeof loadWorkspace>;
+}) {
   const queueDraft = useDraftQueue();
   const requestDelay = useRef(0);
   const { captureInput, takeDelay } = useInputDelay();
@@ -214,75 +220,25 @@ export default function App() {
 
   useEffect(() => {
     let current = true;
-    let parsed: (Project & { _revision?: string | null }) | null = null;
-    try {
-      const text = localStorage.getItem(DRAFT_KEY);
-      if (text) parsed = JSON.parse(text);
-    } catch {
-      /* 无法解析的草稿会由 writeDraft 保留到历史。 */
-    }
-    request<Bootstrap>("bootstrap", {
-      compact: true,
-      evaluate_default: !parsed,
-    })
-      .then(async (data) => {
-        if (!current) return;
-        let restored: Evaluation | null = null;
-        let draft: Project | null = null;
-        let saved = projectSignature(data.default_project);
-        let rev: string | null = null;
-        if (
-          parsed?.parameters &&
-          Array.isArray(parsed.hardware) &&
-          parsed.hardware.length === 4 &&
-          typeof parsed.name === "string" &&
-          !inputError(parsed.parameters)
-        ) {
-          const { _revision, ...candidate } = parsed;
-          const [evaluation, loaded] = await Promise.all([
-            request<Evaluation>("evaluate", { project: candidate }),
-            request<{ project: Project; revision: string } | null>(
-              "load_versioned",
-              { id: candidate.id, optional: true },
-            ),
-          ]);
-          restored = evaluation;
-          draft = candidate;
-          if (loaded) {
-            saved = projectSignature(loaded.project);
-            rev =
-              saved === projectSignature(candidate)
-                ? loaded.revision
-                : (_revision ?? null);
-          } else {
-            saved = projectSignature({
-              ...data.default_project,
-              id: candidate.id,
-            });
-            rev = _revision ?? null;
-          }
-        }
-        if (!current) return;
-        if (draft && restored) setResult({ project: draft, value: restored });
-        else if (!draft && data.default_evaluation)
-          setResult({
-            project: data.default_project,
-            value: data.default_evaluation,
-          });
-        setRevision(rev);
-        setBootstrap(data);
-        setProject(draft ?? data.default_project);
-        setSavedBody(saved);
-        if (draft)
-          notify("已恢复上次的本地草稿。需要长期保留时请保存到“我的方案”。");
-      })
-      .catch((e) => {
-        if (current) setConnectionError(errorText(e));
-      });
+    void startup.then((result) => {
+      if (!current) return;
+      if (result.error !== undefined) {
+        setConnectionError(result.error);
+        return;
+      }
+      const { data, project, revision, saved, evaluation, restored } = result;
+      if (evaluation) setResult({ project, value: evaluation });
+      setRevision(revision);
+      setBootstrap(data);
+      setProject(project);
+      setSavedBody(saved);
+      if (restored)
+        notify("已恢复上次的本地草稿。需要长期保留时请保存到“我的方案”。");
+    });
     return () => {
       current = false;
     };
-  }, [notify]);
+  }, [notify, startup]);
   useEffect(() => {
     const delay = takeDelay();
     requestDelay.current = delay;
@@ -352,7 +308,6 @@ export default function App() {
     let disposed = false;
     void (async () => {
       if (!isDesktopApp()) return;
-      const { getCurrentWindow } = await import("@tauri-apps/api/window");
       const release = await getCurrentWindow().onCloseRequested(
         async (event) => {
           window.dispatchEvent(new Event("visionselect-flush"));

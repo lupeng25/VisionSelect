@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, FolderClosed, Search, Trash2 } from "lucide-react";
 import { request, errorText } from "../api";
+import { SEARCH_DELAY_MS } from "../useInputDelay";
 import type { SavedProject, Bootstrap } from "../types";
 
 interface ProjectPage {
@@ -39,7 +40,8 @@ export function ProjectList({
     let current = true;
     setError("");
     setResult(null);
-    const delay = search && search !== previousSearch.current ? 90 : 0;
+    const delay =
+      search && search !== previousSearch.current ? SEARCH_DELAY_MS : 0;
     previousSearch.current = search;
     const timer = setTimeout(() => {
       request<ProjectPage>("project_page", { page, search, limit: 36 })

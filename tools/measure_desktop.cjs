@@ -12,6 +12,8 @@ if (path.basename(exe) !== "visionselect-desktop.exe" || !fs.existsSync(exe))
 const { values: options } = require("node:util").parseArgs({
   args: process.argv.slice(3),
   options: {
+    catalog: { type: "boolean" },
+    baseline: { type: "string" },
     startup: { type: "boolean" },
     imports: { type: "boolean" },
     io: { type: "boolean" },
@@ -25,9 +27,13 @@ if (
   !Number.isSafeInteger(runs) ||
   runs < 1 ||
   runs > 100 ||
-  (options.startup && options.imports)
+  [options.startup, options.imports, options.catalog].filter(Boolean).length >
+    1 ||
+  (options.baseline && !options.catalog)
 )
-  throw Error("请指定 1～100 次，--startup 和 --imports 不可同时使用");
+  throw Error(
+    "请指定 1～100 次，--startup、--catalog 和 --imports 互斥，--baseline 仅适用于 --catalog",
+  );
 const dbRoot = path.resolve(options["db-root"] ?? process.env.APPDATA);
 const webRoot = path.resolve(options["web-root"] ?? process.env.LOCALAPPDATA);
 for (const root of [dbRoot, webRoot])
@@ -67,7 +73,7 @@ function summarize(activity, sample, first, ready) {
 }
 const output = (name, data) => console.log(JSON.stringify({ name, ...data }));
 
-async function launch(sample, first, measure) {
+async function launch(sample, first, measure, executable = exe) {
   const data = path.join(database.path, String(sample)),
     user = path.join(profile.path, String(sample));
   fs.mkdirSync(data, { recursive: true });
@@ -83,7 +89,7 @@ async function launch(sample, first, measure) {
         if (name) activity.push([Date.now() - start, name]);
       })
     : null;
-  const app = spawn(exe, [], {
+  const app = spawn(executable, [], {
     windowsHide: true,
     stdio: "ignore",
     env: {
@@ -94,23 +100,24 @@ async function launch(sample, first, measure) {
         "--remote-debugging-address=127.0.0.1 --remote-debugging-port=0",
     },
   });
-  const watch = first
-    ? setInterval(() => {
-        if (!fs.existsSync(dbPath)) return;
-        let db;
-        try {
-          db = new DatabaseSync(dbPath, { readOnly: true, timeout: 0 });
-          if (db.prepare("SELECT count(*) AS n FROM metadata").get().n >= 8) {
-            seeded = Date.now() - start;
-            clearInterval(watch);
+  const watch =
+    first && !options.catalog
+      ? setInterval(() => {
+          if (!fs.existsSync(dbPath)) return;
+          let db;
+          try {
+            db = new DatabaseSync(dbPath, { readOnly: true, timeout: 0 });
+            if (db.prepare("SELECT count(*) AS n FROM metadata").get().n >= 8) {
+              seeded = Date.now() - start;
+              clearInterval(watch);
+            }
+          } catch {
+            /* 初始事务提交前，表可能尚未创建。 */
+          } finally {
+            db?.close();
           }
-        } catch {
-          /* 初始事务提交前，表可能尚未创建。 */
-        } finally {
-          db?.close();
-        }
-      }, 45)
-    : undefined;
+        }, 45)
+      : undefined;
   let client;
   try {
     for (let i = 0; i < 2000 && !fs.existsSync(flag); i++) {
@@ -179,9 +186,9 @@ async function launch(sample, first, measure) {
     });
     if (measure) {
       await wait(250);
-      await measure(page, dbPath, meta.default_project);
+      await measure(page, dbPath, meta.default_project, meta.counts);
     }
-    if (options.startup) {
+    if (options.startup || options.catalog) {
       await page
         .evaluate(() =>
           window.__TAURI_INTERNALS__.invoke("plugin:window|close", {
@@ -397,15 +404,195 @@ async function imports() {
   }
   return stats;
 }
+// 首轮包含分类建索引，随后复用索引交替执行各类查询。
+async function catalogRequests(counts) {
+  const invoke = (payload) =>
+    window.__TAURI_INTERNALS__.invoke("request", {
+      operation: "catalog",
+      payload: { limit: 60, ...payload },
+    });
+  const cases = {
+    camera: { kind: "camera" },
+    lens: { kind: "lens" },
+    light: { kind: "light" },
+    three_d: { kind: "three_d" },
+    cameraSearch: { kind: "camera", search: "MV-CU050-30GM" },
+    lensSearch: { kind: "lens", search: "MFA230-S25" },
+    cameraPage: { kind: "camera", offset: 600 },
+    lensPage: { kind: "lens", offset: 1200 },
+    cameraFilter: {
+      kind: "camera",
+      filters: {
+        ranges: { megapixels: { min: 2, max: 12 }, max_fps: { min: 30 } },
+      },
+    },
+    lensFilter: {
+      kind: "lens",
+      filters: {
+        ranges: {
+          focal_length_mm: { min: 12, max: 35 },
+          min_wd_mm: { max: 300 },
+        },
+      },
+    },
+    lensBrand: { kind: "lens", manufacturer: "COOLENS" },
+    enumFilter: {
+      kind: "camera",
+      filters: { choices: { color_mode: "mono", shutter_type: "global" } },
+    },
+    noResult: { kind: "lens", search: "X-NO-MATCH-9999" },
+  };
+  const times = {},
+    hits = {};
+  for (let i = 0; i <= 20; i++) {
+    for (const [name, query] of Object.entries(cases)) {
+      const t = performance.now(),
+        r = await invoke(query);
+      (times[name] ??= []).push(+(performance.now() - t).toFixed(2));
+      if (
+        r.category_total !== counts[query.kind] ||
+        r.items.length !==
+          Math.min(60, Math.max(0, r.total - (query.offset || 0))) ||
+        (name === "noResult" ? r.total !== 0 : r.total === 0) ||
+        (i > 0 && hits[name] !== r.total)
+      )
+        throw Error("结果异常 " + name + " " + r.total);
+      hits[name] = r.total;
+    }
+  }
+  return { times, hits };
+}
+async function catalogInteraction() {
+  const $ = (s) => document.querySelector(s),
+    frame = () => new Promise((r) => requestAnimationFrame(r));
+  const tab = (i) => document.querySelectorAll(".category-tabs button")[i];
+  const times = {};
+  async function change(key, action, test) {
+    await frame();
+    const t = performance.now();
+    action();
+    do {
+      await frame();
+      if (performance.now() - t > 4000)
+        throw Error(
+          "界面超时 " +
+            key +
+            " " +
+            $(".pagination")?.textContent +
+            " " +
+            $(".model-link strong")?.textContent,
+        );
+    } while (!$(".library-results[aria-busy=false]") || !test());
+    await frame();
+    (times[key] ??= []).push(+(performance.now() - t).toFixed(2));
+  }
+  const first = () => $(".model-link strong")?.textContent;
+  await change(
+    "openCamera",
+    () => $('nav button[title="硬件资料库"]').click(),
+    () => tab(0)?.ariaSelected === "true" && first(),
+  );
+  for (let i = 1; i <= 12; i++) {
+    const prev = first();
+    await change(
+      ["", "openLens", "openLight", "open3d"][i] || "category",
+      () => tab(i % 4).click(),
+      () => tab(i % 4).ariaSelected === "true" && first() && first() !== prev,
+    );
+  }
+  for (let i = 0; i < 8; i++) {
+    await change(
+      "flip",
+      () => $('[aria-label="' + (i % 2 ? "上一页" : "下一页") + '"]').click(),
+      () => $(".pagination span").textContent.startsWith(i % 2 ? "1–" : "61–"),
+    );
+  }
+  for (let i = 0; i < 6; i++) {
+    const search = i % 2 ? "MV-CU050-30GM" : "MV-CA";
+    await change(
+      "text",
+      () => {
+        const input = $('[aria-label="搜索硬件"]');
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        ).set.call(input, search);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      () => first()?.includes(search),
+    );
+  }
+  return times;
+}
+
+async function compareCatalog() {
+  const versions = [["after", exe]];
+  if (options.baseline) {
+    const file = path.resolve(options.baseline);
+    if (
+      path.basename(file) !== "visionselect-desktop.exe" ||
+      !fs.existsSync(file)
+    )
+      throw Error("基线程序路径无效");
+    versions.unshift(["before", file]);
+  }
+  let expected;
+  for (let n = 1; n <= runs; n++) {
+    for (const [version, file] of versions) {
+      const sample = version + n;
+      await launch(
+        sample,
+        true,
+        async (page, dbPath, _project, counts) => {
+          const value = await page.evaluate(catalogRequests, counts);
+          expected ??= value.hits;
+          require("node:assert/strict").deepEqual(
+            value.hits,
+            expected,
+            "两个版本的目录或查询结果数量不一致",
+          );
+          output("catalog", {
+            sample,
+            counts,
+            dbSize: fs.statSync(dbPath).size,
+            ...value,
+          });
+        },
+        file,
+      );
+      await launch(
+        sample,
+        false,
+        async (page) => {
+          output("catalog-ui", {
+            sample,
+            times: await page.evaluate(catalogInteraction),
+          });
+        },
+        file,
+      );
+    }
+    versions.reverse();
+  }
+}
+
 async function main() {
   output("environment", {
     exe,
     dbRoot,
     webRoot,
-    mode: options.startup ? "startup" : options.imports ? "imports" : "full",
+    baseline: options.baseline,
+    mode: options.catalog
+      ? "catalog"
+      : options.startup
+        ? "startup"
+        : options.imports
+          ? "imports"
+          : "full",
     io: options.io ?? false,
     runs,
   });
+  if (options.catalog) return compareCatalog();
   const importsOnly = options.imports;
   for (let n = 1; n <= runs; n++) {
     await launch(n, true);
