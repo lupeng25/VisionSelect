@@ -79,7 +79,7 @@
   }
   .sidebar nav {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 3px;
   }
   .sidebar nav button {
@@ -91,7 +91,7 @@
   }
   .sidebar nav button > span {
     display: block;
-    font-size: 11px;
+    font-size: clamp(9px, 2.7vw, 11px);
     white-space: nowrap;
   }
   .app-header {
@@ -399,32 +399,28 @@
     position: sticky;
     left: 0;
   }
-  .calculation-tabs {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+  .calculator-page {
+    --calculator-gap: 7px;
+    padding: 8px 12px 28px;
   }
-  .calculation-tabs button {
-    padding: 10px;
-    min-width: 0;
-    gap: 8px;
-  }
-  .calculation-tabs strong {
-    font-size: 12px;
-  }
-  .calculator-page .page-title {
-    flex-direction: row;
-    justify-content: space-between;
-    margin-bottom: 12px;
-  }
-  .calculator-page .page-title > div {
+  .calculation-heading h1 {
     display: none;
   }
-  .calculator-page .page-title::before {
-    content: "选择计算类型";
-    align-self: center;
-    font-size: 14px;
-    font-weight: 600;
+  .calculation-heading span {
+    padding: 0;
+    border: 0;
+  }
+  .calculation-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .calculation-tabs button {
+    font-size: 11px;
+    gap: 2px;
+    min-height: 36px;
+  }
+  .calculation-tabs button svg {
+    display: none;
   }
   .calculation-inputs .eyebrow,
   .calculation-results .eyebrow {
@@ -434,7 +430,7 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     position: sticky;
-    top: -20px;
+    top: -8px;
     z-index: 3;
     background: var(--surface);
     border: 1px solid var(--panel-line);

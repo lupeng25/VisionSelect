@@ -177,7 +177,7 @@ test("手机字段对应、模板下载和错误行校验可操作", async ({ pa
     .getByRole("navigation", { name: "主导航" })
     .getByRole("button", { name: "硬件资料库" })
     .click();
-  await page.getByRole("button", { name: "导入硬件", exact: true }).click();
+  await page.getByRole("button", { name: "添加硬件", exact: true }).click();
   await page
     .getByLabel("选择导入文件")
     .setInputFiles("crates/vision-core/tests/fixtures/硬件导入样例.xlsx");
@@ -331,9 +331,9 @@ for (const [name, width, height] of [
       ).toBeHidden();
       await page.getByRole("button", { name: "返回设备列表" }).click();
     }
-    await page.getByRole("button", { name: "导入硬件", exact: true }).click();
-    const entry = page.getByRole("dialog", { name: "导入硬件", exact: true });
-    await expect(entry.getByRole("button", { name: "下载模板" })).toBeVisible();
+    await page.getByRole("button", { name: "添加硬件", exact: true }).click();
+    const entry = page.getByRole("dialog", { name: "添加硬件", exact: true });
+    await expect(entry.getByRole("button", { name: "CSV 模板" })).toBeVisible();
     await page.screenshot({ path: `.codex_tmp/android-ui/${name}-导入.png` });
     await entry.getByRole("button", { name: "关闭对话框" }).click();
     await nav.getByRole("button", { name: "我的方案" }).click();

@@ -611,6 +611,14 @@ export function Workbench({
             </div>
             <div className="parameter-body" key={project.mode + parameterTab}>
               {project.mode === "scanning" &&
+                parameterTab === "target" &&
+                p.scan_limits && (
+                  <p className="subtle">
+                    3D 选型要求 · X 间隔 ≤ {format(p.scan_limits.x_um, 3)} μm ·
+                    曝光位移 ≤ {format(p.scan_limits.motion, 4)} mm
+                  </p>
+                )}
+              {project.mode === "scanning" &&
                 parameterTab === "acquisition" && (
                   <label className="select-field">
                     触发方式

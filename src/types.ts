@@ -28,6 +28,15 @@ export interface Parameters {
   measured_width: number;
   measured_height: number;
   pixel_format: string;
+  scan_limits?: {
+    x_um: number;
+    z_resolution: number | null;
+    linearity: number | null;
+    motion: number;
+    above: number | null;
+    below: number | null;
+    feature_z: number | null;
+  };
   scan_width: number;
   z_range: number;
   z_repeat: number;

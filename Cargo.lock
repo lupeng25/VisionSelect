@@ -4153,8 +4153,10 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "uuid",
+ "zip",
 ]
 
 [[package]]
@@ -4172,6 +4174,7 @@ name = "visionselect-desktop"
 version = "3.0.0"
 dependencies = [
  "base64 0.22.1",
+ "encoding_rs",
  "png 0.17.16",
  "serde_json",
  "tauri",

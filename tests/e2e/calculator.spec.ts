@@ -170,6 +170,7 @@ test("读取真实设备与实测像素，应用时保留硬件和三维参数",
   );
   await open(page);
   await page.getByRole("button", { name: "读取当前方案" }).click();
+  await expect(page.locator(".calculation-source")).toContainText("已读取");
   await expect(
     page.getByRole("spinbutton", { name: "水平有效像素" }),
   ).toHaveValue("2448");
@@ -258,4 +259,48 @@ test("四组计算的键盘导航、对比度与窄窗口布局", async ({ page 
   await expect(
     page.getByRole("button", { name: "应用参数", exact: true }),
   ).toBeInViewport();
+});
+
+test("二维和三维使用相同高度的紧凑页头与单行标签", async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("visionselect.appearance.theme.v1", "porcelain"),
+  );
+  await open(page);
+  const tabs = page.getByRole("tablist");
+  const heading = page.locator(".calculation-heading");
+  const headerSize = async () => [
+    await heading.evaluate((el) => el.clientHeight),
+    await tabs.evaluate((el) => el.clientHeight),
+  ];
+  await expect(tabs.getByRole("tab")).toHaveText([
+    "视场与分辨率",
+    "镜头与工作距离",
+    "运动与曝光",
+    "传输与存储",
+  ]);
+  await expect(page.locator(".calculation-source")).not.toBeVisible();
+  await tabs.getByRole("tab", { name: "传输与存储" }).click();
+  const size = await headerSize();
+  expect(size[1]).toBeLessThanOrEqual(50);
+  const area = await page.locator(".calculator-page").boundingBox();
+  const row = await tabs.boundingBox();
+  if (area && row)
+    await page.screenshot({
+      path: ".codex_tmp/rust-ui/2D选型页头.png",
+      clip: { ...area, height: row.y + row.height - area.y + 16 },
+    });
+  await page.getByRole("button", { name: "3D 选型计算", exact: true }).click();
+  await expect(tabs.getByRole("tab")).toHaveCount(6);
+  expect(await headerSize()).toEqual(size);
+  await page.getByRole("button", { name: "2D 选型计算", exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(tabs.getByRole("tab")).toHaveCount(4);
+  for (const tab of await tabs.getByRole("tab").all())
+    await expect(tab).toBeInViewport();
+  await expect(
+    page.getByRole("button", { name: "读取当前方案" }),
+  ).toBeInViewport();
+  expect(await tabs.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
 });

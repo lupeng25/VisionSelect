@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { titles, type Kind, type Project } from "./types";
 
+export const nativeTables = new WeakMap<File, string>();
 export async function downloadHardwareTemplate(
   kind: Kind,
   fields: readonly { key: string }[],
@@ -93,5 +94,34 @@ export async function exportProject(
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  return true;
+}
+
+export async function saveHardwareData(name: string, body?: string) {
+  if (isTauri()) {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const path = await save({
+      title: "保存硬件数据",
+      defaultPath: name,
+      filters: [{ name, extensions: [name.split(".").pop()!] }],
+    });
+    if (!path) return false;
+    await invoke("export_hardware_data", { path, body: body ?? null });
+    return true;
+  }
+  const blob =
+    body === undefined
+      ? new Blob([
+          Uint8Array.from(
+            atob(await request<string>("hardware_template_xlsx")),
+            (c) => c.charCodeAt(0),
+          ),
+        ])
+      : new Blob([body], { type: "text/plain;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   return true;
 }

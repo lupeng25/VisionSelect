@@ -5,7 +5,14 @@ import { useDraftQueue } from "./useDraftQueue";
 import { ProjectList } from "./components/ProjectList";
 import { useInputDelay } from "./useInputDelay";
 import { onBackButtonPress } from "@tauri-apps/api/app";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { isAndroidApp, isDesktopApp } from "./platform";
 import {
@@ -19,6 +26,7 @@ import {
   Database,
   FileJson,
   FolderClosed,
+  ScanLine,
   LayoutDashboard,
   LoaderCircle,
   MoreHorizontal,
@@ -50,6 +58,39 @@ import { ThemePicker } from "./components/ThemePicker";
 
 import { DRAFT_KEY, writeDraft } from "./drafts";
 import { Recovery } from "./components/Recovery";
+type ScanComponent = typeof import("./components/Calculator3D").default;
+function Calculator3D(props: ComponentProps<ScanComponent>) {
+  // 仅在进入页面时请求模块。加载完成即显示，避免等待 Suspense 的延迟切换。
+  const [Page, setPage] = useState<ScanComponent | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    import("./components/Calculator3D").then(
+      ({ default: module }) => {
+        if (active) setPage(() => module);
+      },
+      (reason) => {
+        if (active) setError(errorText(reason));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  if (error)
+    return (
+      <p role="alert" className="notice error">
+        三维计算加载失败，返回工作台后可重试。{error}
+      </p>
+    );
+  return Page ? (
+    <Page {...props} />
+  ) : (
+    <p className="notice" role="status">
+      正在加载三维计算…
+    </p>
+  );
+}
 function LoadingScreen() {
   // Windows 的提示在 WebView2 建立前已经显示，避免页面再叠一层。
   const [showCard, setShowCard] = useState(
@@ -100,7 +141,7 @@ export default function App({
   const [conflict, setConflict] = useState(false);
   const [savedBody, setSavedBody] = useState("");
   const [route, setRoute] = useState<
-    "workspace" | "calculator" | "catalog" | "projects"
+    "workspace" | "calculator" | "scan" | "catalog" | "projects"
   >("workspace");
   const [candidates, setCandidates] = useState<
     Record<string, { min: string; max: string }> | undefined
@@ -537,6 +578,7 @@ export default function App({
               title: "2D 选型计算",
               icon: Calculator,
             },
+            { route: "scan" as const, title: "3D 选型计算", icon: ScanLine },
             { route: "catalog" as const, title: "硬件资料库", icon: Database },
             {
               route: "projects" as const,
@@ -591,12 +633,14 @@ export default function App({
                 ? project.name
                 : route === "calculator"
                   ? "2D 选型计算"
-                  : route === "catalog"
-                    ? "硬件资料库"
-                    : "我的方案"}
+                  : route === "scan"
+                    ? "3D 选型计算"
+                    : route === "catalog"
+                      ? "硬件资料库"
+                      : "我的方案"}
             </strong>
             <small>
-              {route === "calculator"
+              {route === "calculator" || route === "scan"
                 ? "计算草稿自动保留"
                 : dirty
                   ? "方案有未保存修改"
@@ -626,12 +670,14 @@ export default function App({
           </button>
         </header>
         <header className="app-header">
-          {route === "calculator" ? (
+          {route === "calculator" || route === "scan" ? (
             <div className="project-breadcrumb">
               <Calculator size={17} />
               <span>独立计算</span>
               <span>/</span>
-              <strong>2D 参数推算</strong>
+              <strong>
+                {route === "scan" ? "3D 参数推算" : "2D 参数推算"}
+              </strong>
               <span className="save-state">自动保留草稿</span>
             </div>
           ) : (
@@ -652,7 +698,7 @@ export default function App({
               </span>
             </div>
           )}
-          {route === "calculator" ? (
+          {route === "calculator" || route === "scan" ? (
             <button className="secondary" onClick={() => setRoute("workspace")}>
               返回工作台
               <ArrowRight size={15} />
@@ -788,6 +834,27 @@ export default function App({
             }}
           />
         )}
+        {route === "scan" && (
+          <Calculator3D
+            project={project}
+            onApply={(patch, camera) => {
+              const hardware = [...project.hardware];
+              if (camera) hardware[3] = camera;
+              updateProject({
+                ...project,
+                hardware,
+                mode: "scanning",
+                parameters: { ...project.parameters, ...patch },
+              });
+              setRoute("workspace");
+              notify(
+                camera
+                  ? "已应用 " + camera.model + " 和三维参数，正在校核。"
+                  : "已应用三维参数，原有设备保持不变。",
+              );
+            }}
+          />
+        )}
         {route === "catalog" && (
           <div className="page catalog-page">
             <div className="page-title">
@@ -869,7 +936,7 @@ export default function App({
             本地工作台
           </span>
           <span>
-            {route === "calculator" ? (
+            {route === "calculator" || route === "scan" ? (
               "独立计算 · 参数按需应用"
             ) : (
               <>

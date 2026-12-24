@@ -6,12 +6,16 @@ import {
   FileSpreadsheet,
   LoaderCircle,
 } from "lucide-react";
-import { request, errorText } from "../api";
+import { invoke } from "@tauri-apps/api/core";
+import { request, errorText, nativeTables, saveHardwareData } from "../api";
 import { kinds, titles, type Kind } from "../types";
 import { Modal } from "./Modal";
 import { TemplateDownload } from "./TemplateDownload";
 
 interface Inspection {
+  size?: number;
+  encoding?: string;
+  session: string;
   headers: string[];
   sample: { row: number; values: string[] }[];
   total: number;
@@ -21,6 +25,8 @@ interface Inspection {
   mapping: (string | null)[];
 }
 interface Preview {
+  report: string;
+  matched: number;
   token: string | null;
   added: number;
   updated: number;
@@ -73,15 +79,31 @@ export function HardwareImport({
   const [content, setContent] = useState<string | null>(null);
   const [sheet, setSheet] = useState("");
   const [headerRow, setHeaderRow] = useState(1);
-  const [delimiter, setDelimiter] = useState(",");
+  const [delimiter, setDelimiter] = useState(
+    initialFile.name.endsWith(".tsv.csv") ? "\t" : ",",
+  );
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [mapping, setMapping] = useState<(string | null)[]>([]);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [patches, patch] = useState<Record<number, string[]>>({});
+  const [excluded, exclude] = useState<number[]>([]);
+  const [keep, retain] = useState<Record<number, string[]>>({});
+  const [fix, correct] = useState<{ row: number; cells: string[] } | null>(
+    null,
+  );
+  const [search, find] = useState("");
+  const [filter, filterBy] = useState("");
+  const [offset, seek] = useState(0);
+  const [errorOffset, seekError] = useState(0);
+  const [remember, rememberMapping] = useState(false);
+  const mappingKey = (headers: string[]) =>
+    "hardware.map.v1." + JSON.stringify([kind, headers]);
   const [policy, setPolicy] = useState("fill");
   const [skipInvalid, setSkipInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [inspecting, setInspecting] = useState(true);
   const [error, setError] = useState("");
+  const path = nativeTables.get(file);
   const excel = /\.(xlsx|xls)$/i.test(file.name);
   const [readError, setReadError] = useState("");
   useEffect(() => {
@@ -90,11 +112,20 @@ export function HardwareImport({
     setReadError("");
     setPreview(null);
     setInspection(null);
+    patch({});
+    exclude([]);
+    retain({});
+    correct(null);
+    rememberMapping(false);
     void (async () => {
       if (file.size > 32 * 1024 * 1024)
         throw new Error("文件超过 32 MB 限制。");
       if (!/\.(xlsx|xls|csv)$/i.test(file.name))
         throw new Error("请选择 XLSX、XLS 或 CSV 文件。");
+      if (path) {
+        if (current) setContent("");
+        return;
+      }
       const bytes = new Uint8Array(await file.arrayBuffer());
       let result: string,
         label = "Excel";
@@ -124,11 +155,16 @@ export function HardwareImport({
     return () => {
       current = false;
     };
-  }, [file, encoding, excel]);
+  }, [file, encoding, excel, path]);
   useEffect(() => {
     let current = true;
     setPreview(null);
     setInspection(null);
+    patch({});
+    exclude([]);
+    retain({});
+    correct(null);
+    rememberMapping(false);
     setError("");
     if (content == null) {
       setInspecting(false);
@@ -141,18 +177,56 @@ export function HardwareImport({
     }
     setInspecting(true);
     const timer = setTimeout(() => {
-      request<Inspection>("table_import_inspect", {
+      const input = {
+        encoding,
         kind,
         format: excel ? "excel" : "csv",
         content,
         sheet,
         header_row: headerRow,
         delimiter,
-      })
+      };
+      (path
+        ? invoke<Inspection>("inspect_hardware_path", { path, payload: input })
+        : request<Inspection>("table_session", input)
+      )
         .then((result) => {
+          if (!current) {
+            void request("table_release", { session: result.session }).catch(
+              () => {},
+            );
+            return;
+          }
+          if (result.encoding) setDecodedAs(result.encoding);
           if (current) {
+            if (
+              !sheet &&
+              result.sheets.includes(titles[kind]) &&
+              result.sheet !== titles[kind]
+            ) {
+              setSheet(titles[kind]);
+              return;
+            }
             setInspection(result);
-            setMapping(result.mapping);
+            let next = result.mapping;
+            try {
+              const saved = JSON.parse(
+                localStorage.getItem(mappingKey(result.headers)) ?? "null",
+              );
+              if (
+                Array.isArray(saved) &&
+                saved.length === next.length &&
+                saved.every(
+                  (k) => k === null || result.fields.some((f) => f.key === k),
+                )
+              ) {
+                next = saved;
+                rememberMapping(true);
+              }
+            } catch {
+              /* 本地存储不可用时按表头识别 */
+            }
+            setMapping(next);
           }
         })
         .catch((e) => {
@@ -166,11 +240,22 @@ export function HardwareImport({
       current = false;
       clearTimeout(timer);
     };
-  }, [content, kind, excel, sheet, headerRow, delimiter]);
+  }, [content, kind, excel, sheet, headerRow, delimiter, path, encoding]);
+  useEffect(
+    () => () => {
+      if (inspection)
+        void request("table_release", { session: inspection.session }).catch(
+          () => {},
+        );
+    },
+    [inspection],
+  );
   const payload = {
     kind,
-    format: excel ? "excel" : "csv",
-    content,
+    session: inspection?.session,
+    patches,
+    excluded,
+    keep,
     sheet,
     header_row: headerRow,
     delimiter,
@@ -184,12 +269,91 @@ export function HardwareImport({
     mapping.includes("model") &&
     mapping.includes("manufacturer") &&
     mapping.filter(Boolean).length === new Set(mapping.filter(Boolean)).size;
-  async function inspectChanges() {
+  async function page(next = 0, errors = 0, action = filter, query = search) {
+    if (!preview) return;
+    setBusy(true);
+    try {
+      const data = await request<Pick<Preview, "rows" | "errors" | "matched">>(
+        "import_page",
+        {
+          report: preview.report,
+          offset: next,
+          error_offset: errors,
+          filter: action,
+          search: query,
+        },
+      );
+      setPreview({ ...preview, ...data });
+      seek(next);
+      seekError(errors);
+      filterBy(action);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function editRow(row: number) {
+    setBusy(true);
+    try {
+      correct({
+        row,
+        cells:
+          patches[row] ??
+          (await request<string[]>("table_row", {
+            session: inspection?.session,
+            row,
+          })),
+      });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function exportErrors() {
+    setBusy(true);
+    try {
+      const errors = await request<Preview["errors"]>("import_page", {
+        report: preview?.report,
+        all_errors: true,
+      });
+      const quote = (v: string) =>
+        '"' + (/^[=+@-]/.test(v) ? "'" : "") + v.replaceAll('"', '""') + '"';
+      await saveHardwareData(
+        "导入错误.csv",
+        "\ufeff原表行,错误原因\r\n" +
+          errors.map((e) => e.row + "," + quote(e.message)).join("\r\n"),
+      );
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function inspectChanges(overrides: Partial<typeof payload> = {}) {
     setBusy(true);
     setError("");
     setPreview(null);
     try {
-      setPreview(await request<Preview>("table_import_preview", payload));
+      seek(0);
+      seekError(0);
+      find("");
+      filterBy("");
+      correct(null);
+      const result = await request<Preview>("table_import_preview", {
+        ...payload,
+        ...overrides,
+      });
+      setPreview(result);
+      if (inspection)
+        try {
+          const key = mappingKey(inspection.headers);
+          if (remember) localStorage.setItem(key, JSON.stringify(mapping));
+          else localStorage.removeItem(key);
+        } catch {
+          setError("无法在本机记住字段对应，本次预览仍可使用。");
+        }
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -202,7 +366,10 @@ export function HardwareImport({
     setError("");
     try {
       onImported(
-        await request<ImportResult>("import_commit", { token: preview.token }),
+        await request<ImportResult>("import_commit", {
+          token: preview.token,
+          name: file.name,
+        }),
         kind,
       );
     } catch (e) {
@@ -238,7 +405,7 @@ export function HardwareImport({
               <div>
                 <strong>{file.name}</strong>
                 <small>
-                  {(file.size / 1024).toFixed(1)} KB
+                  {((inspection?.size ?? file.size) / 1024).toFixed(1)} KB
                   {decodedAs ? ` · ${decodedAs.toUpperCase()}` : ""}
                 </small>
               </div>
@@ -254,6 +421,7 @@ export function HardwareImport({
                     const next = event.target.files?.[0];
                     if (next) {
                       setFile(next);
+                      setDelimiter(",");
                       setSheet("");
                       setHeaderRow(1);
                     }
@@ -285,7 +453,12 @@ export function HardwareImport({
                     aria-label="工作表"
                     value={sheet || inspection?.sheet || ""}
                     disabled={busy || !inspection}
-                    onChange={(e) => setSheet(e.target.value)}
+                    onChange={(e) => {
+                      const name = e.target.value;
+                      setSheet(name);
+                      const target = kinds.find((k) => titles[k] === name);
+                      if (target) setKind(target);
+                    }}
                   >
                     {inspection?.sheets.map((name) => (
                       <option key={name}>{name}</option>
@@ -350,15 +523,17 @@ export function HardwareImport({
                     </h3>
                     <TemplateDownload
                       kind={kind}
-                      fields={inspection.fields}
+                      fields={inspection.fields.filter(
+                        (f) => !["resolution", "working_range"].includes(f.key),
+                      )}
                       disabled={busy}
                       label="下载 CSV 表头模板"
                       className="text-button"
                     />
                   </div>
                   <p className="import-help">
-                    请依据对应型号规格表补录三维曝光上下限、编码器频率及外触发能力。相机额定带宽需同时标明带宽来源为“原厂规格”。未知值留空。型号和厂家为必填项。未识别列可手动对应或忽略；数值按目标字段单位填写，不自动换算单位。Excel
-                    公式读取文件中已保存的结果。
+                    请依据对应型号规格表补录三维曝光上下限、编码器频率及外触发能力。相机额定带宽需同时标明带宽来源为“原厂规格”。未知值留空。型号和厂家为必填项。未识别列可手动对应或忽略；无单位数值按目标单位读取，支持
+                    mm、μm、fps 等明确单位。Excel 公式读取文件中已保存的结果。
                   </p>
                   {!inspection.headers.length || !inspection.total ? (
                     <p className="notice error">
@@ -429,6 +604,14 @@ export function HardwareImport({
                 </>
               )
             )}
+            <label className="import-skip">
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(e) => rememberMapping(e.target.checked)}
+              />
+              在本机记住此分类和表头的字段对应
+            </label>
             <div className="import-policy">
               <label>
                 同厂家、同型号记录
@@ -480,23 +663,157 @@ export function HardwareImport({
               {skipInvalid
                 ? "已选择跳过错误行。"
                 : "存在错误行时整批不写入，请返回修改或选择跳过。"}
-              共 {preview.total} 条记录，详情最多展示前 100 条。
+              共 {preview.total} 条记录，已排除 {excluded.length} 行。
             </p>
             {!!preview.errors.length && (
               <div className="import-errors" role="alert">
                 <strong>需要处理的行</strong>
+                <button className="text-button" onClick={exportErrors}>
+                  导出全部错误
+                </button>
                 <ul>
                   {preview.errors.map((e, i) => (
                     <li key={i}>
                       第 {e.row} 行：{e.message}
+                      <button
+                        className="text-button"
+                        onClick={() => editRow(e.row)}
+                      >
+                        修正
+                      </button>
+                      <button
+                        className="text-button"
+                        onClick={() => {
+                          const next = [...excluded, e.row];
+                          exclude(next);
+                          void inspectChanges({ excluded: next });
+                        }}
+                      >
+                        排除此行
+                      </button>
+                      {fix?.row === e.row && (
+                        <div className="import-correction">
+                          {Array.from(
+                            {
+                              length: Math.max(
+                                fix.cells.length,
+                                inspection?.headers.length ?? 0,
+                              ),
+                            },
+                            (_, i) => (
+                              <label key={i}>
+                                {inspection?.headers[i] || "多余列（请清空）"}
+                                <input
+                                  value={fix.cells[i] ?? ""}
+                                  onChange={(event) => {
+                                    const cells = Array.from(
+                                      {
+                                        length: Math.max(
+                                          fix.cells.length,
+                                          i + 1,
+                                        ),
+                                      },
+                                      (_, j) =>
+                                        j === i
+                                          ? event.target.value
+                                          : (fix.cells[j] ?? ""),
+                                    );
+                                    correct({ ...fix, cells });
+                                  }}
+                                />
+                              </label>
+                            ),
+                          )}
+                          <button
+                            className="secondary small"
+                            onClick={() => {
+                              const next = { ...patches, [fix.row]: fix.cells };
+                              patch(next);
+                              void inspectChanges({ patches: next });
+                            }}
+                          >
+                            应用并重新检查
+                          </button>
+                          <button onClick={() => correct(null)}>
+                            取消修改
+                          </button>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
                 {preview.invalid > preview.errors.length && (
-                  <p>仅展示前 {preview.errors.length} 条错误。</p>
+                  <div className="hardware-actions">
+                    <button
+                      disabled={!errorOffset}
+                      onClick={() => page(offset, errorOffset - 100)}
+                    >
+                      上一页错误
+                    </button>
+                    {errorOffset + 1}–{errorOffset + preview.errors.length} /{" "}
+                    {preview.invalid}
+                    <button
+                      disabled={errorOffset + 100 >= preview.invalid}
+                      onClick={() => page(offset, errorOffset + 100)}
+                    >
+                      下一页错误
+                    </button>
+                  </div>
                 )}
               </div>
             )}
+            <div className="hardware-actions">
+              <input
+                type="search"
+                aria-label="搜索差异"
+                placeholder="厂家或型号"
+                value={search}
+                onChange={(e) => find(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void page();
+                }}
+              />
+              <button className="secondary small" onClick={() => page()}>
+                查找
+              </button>
+              <select
+                aria-label="按处理方式筛选"
+                value={filter}
+                onChange={(e) => page(0, 0, e.target.value)}
+              >
+                <option value="">全部处理方式</option>
+                {Object.entries(actionNames).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <button
+                disabled={!offset}
+                onClick={() => page(offset - 100, errorOffset)}
+              >
+                上一页
+              </button>
+              {preview.matched ? offset + 1 : 0}–{offset + preview.rows.length}{" "}
+              / {preview.matched}
+              <button
+                disabled={offset + 100 >= preview.matched}
+                onClick={() => page(offset + 100, errorOffset)}
+              >
+                下一页
+              </button>
+              {(excluded.length > 0 || Object.keys(keep).length > 0) && (
+                <button
+                  onClick={() => {
+                    exclude([]);
+                    retain({});
+                    void inspectChanges({ excluded: [], keep: {} });
+                  }}
+                >
+                  重置排除与保留
+                </button>
+              )}
+            </div>
             <div className="import-table-scroll">
               <table className="import-table import-diff">
                 <thead>
@@ -515,7 +832,19 @@ export function HardwareImport({
                         </small>
                         <strong>{row.model}</strong>
                       </td>
-                      <td>{actionNames[row.action]}</td>
+                      <td>
+                        {actionNames[row.action]}
+                        <button
+                          className="text-button"
+                          onClick={() => {
+                            const next = [...excluded, row.row];
+                            exclude(next);
+                            void inspectChanges({ excluded: next });
+                          }}
+                        >
+                          排除
+                        </button>
+                      </td>
                       <td>
                         {row.changes.length ? (
                           <details>
@@ -532,6 +861,24 @@ export function HardwareImport({
                                     <del>{display(c.before)}</del>
                                     <ArrowRight size={12} />
                                     <span>{display(c.after)}</span>
+                                    {row.action === "updated" && (
+                                      <button
+                                        className="text-button"
+                                        onClick={() => {
+                                          const next = {
+                                            ...keep,
+                                            [row.row]: [
+                                              ...(keep[row.row] ?? []),
+                                              c.key,
+                                            ],
+                                          };
+                                          retain(next);
+                                          void inspectChanges({ keep: next });
+                                        }}
+                                      >
+                                        保留原值
+                                      </button>
+                                    )}
                                   </dd>
                                 </div>
                               ))}
@@ -570,7 +917,7 @@ export function HardwareImport({
               </button>
               <button
                 className="primary"
-                disabled={busy || !preview.token}
+                disabled={busy || !preview.token || !!fix}
                 onClick={() => void commit()}
               >
                 {busy ? (

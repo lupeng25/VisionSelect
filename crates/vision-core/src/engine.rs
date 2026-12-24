@@ -508,24 +508,10 @@ fn scanning_metrics(e: &mut Evaluation, values: [Option<f64>; 6]) {
     }
 }
 
-fn profile_count(length: f64, interval: f64) -> Option<f64> {
-    let count = length / interval;
-    if !interval.is_finite()
-        || interval <= 0.
-        || !count.is_finite()
-        || count > 9_007_199_254_740_991.
-    {
-        return None;
-    }
-    // 修正十进制输入在整数边界附近的舍入误差，保持 [0, 长度) 不重复采终点。
-    let rounded = count.round();
-    Some(if (count - rounded).abs() <= 1e-9 {
-        rounded.max(1.)
-    } else {
-        count.ceil().max(1.)
-    })
-}
-
+#[path = "scan_checks.rs"]
+mod scan_checks;
+use crate::scan::count as profile_count;
+use scan_checks::scan_constraints;
 fn scanning(project: &Project, e: &mut Evaluation) {
     let p = &project.parameters;
     let Some(camera) = project.hardware[3].as_ref() else {
@@ -613,6 +599,18 @@ fn scanning(project: &Project, e: &mut Evaluation) {
             ),
         }
     }
+    if p.scan_limits.is_some()
+        && fov.is_none()
+        && let Some(d) = p.scan_distance
+        && camera
+            .number("workingDistanceMinMm")
+            .is_some_and(|s| s <= d)
+        && camera
+            .number("workingDistanceMaxMm")
+            .is_some_and(|s| s >= d)
+    {
+        fov = camera.number("xFovMinMm").filter(|v| *v >= p.scan_width);
+    }
     bound(
         e,
         "scan_fov",
@@ -622,7 +620,7 @@ fn scanning(project: &Project, e: &mut Evaluation) {
         false,
         "mm",
         &format!(
-            "仅使用同一已公开测量截面，不在近端、参考点和远端之间自行插值；请填写实际工作距离。{}",
+            "使用已公开测量截面或全范围保证值，不在近端、参考点和远端之间自行插值；请填写实际工作距离。{}",
             camera.text("geometryCorrectionNote")
         ),
     );
@@ -630,10 +628,12 @@ fn scanning(project: &Project, e: &mut Evaluation) {
     let output = camera.text("outputTypes");
     let snapshot =
         technology.contains("快照") || technology.contains("双目") || technology.contains("结构光");
-    let profile = !snapshot
-        && (technology.contains("轮廓")
-            || technology.contains("线共焦")
-            || (camera.number("scanRateMaxHz").is_some() && output.contains("轮廓")));
+    let profile = crate::scan::eligible(&camera)
+        || p.scan_limits.is_none()
+            && !snapshot
+            && (technology.contains("轮廓")
+                || technology.contains("线共焦")
+                || (camera.number("scanRateMaxHz").is_some() && output.contains("轮廓")));
     if !profile {
         push(
             e,
@@ -649,19 +649,16 @@ fn scanning(project: &Project, e: &mut Evaluation) {
         e.model_note = "当前型号未使用轮廓扫描模型，几何规格仍可逐项评估。".into();
         return;
     }
-    let rate = if p.trigger == "encoder" {
-        p.pulse_rate / f64::from(p.per_profile)
-    } else {
-        p.rate
-    };
+    let rate = crate::scan::rate(p);
     let required = p.scan_speed / p.interval;
     let theoretical = rate * p.interval;
     let period = 1e6 / rate;
-    let actual_interval = if p.trigger == "encoder" {
-        p.travel / f64::from(p.pulses) * f64::from(p.per_profile)
-    } else {
-        p.scan_speed / rate
-    };
+    let actual_interval = crate::scan::spacing(p);
+    if let Some(limits) = &p.scan_limits
+        && crate::scan::eligible(&camera)
+    {
+        scan_constraints(e, p, &camera, limits);
+    }
     let camera_limit = camera.number("scanRateMaxHz");
     let mut effective_rate = rate
         .min(camera_limit.unwrap_or(rate))
@@ -805,7 +802,7 @@ fn scanning(project: &Project, e: &mut Evaluation) {
         );
     }
     let pitch = camera.number("profileDataIntervalUm");
-    if pitch.is_none() {
+    if pitch.is_none() && (p.scan_limits.is_none() || !crate::scan::eligible(&camera)) {
         push(
             e,
             "profile_pitch",

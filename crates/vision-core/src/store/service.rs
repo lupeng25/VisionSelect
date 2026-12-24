@@ -6,6 +6,7 @@ pub struct StoreService {
     writer: Mutex<Store>,
     reader: Mutex<Store>,
     preview: Mutex<()>,
+    table: Mutex<Option<(String, Kind, crate::table_import::Table)>>,
     progress: Mutex<Value>,
 }
 
@@ -26,12 +27,14 @@ impl StoreService {
             connection,
             directory,
             indexes: Default::default(),
+            report: None,
             pending_import: None,
         };
         Ok(Self {
             writer: Mutex::new(writer),
             reader: Mutex::new(reader),
             preview: Mutex::new(()),
+            table: Mutex::new(None),
             progress: Mutex::new(Value::Null),
         })
     }
@@ -44,6 +47,7 @@ impl StoreService {
             "bootstrap" | "load_project" | "load_versioned" | "project_page" => {
                 lock(&self.reader)?.dispatch(operation, payload)
             }
+            "match_3d" | "scan_camera" => lock(&self.reader)?.dispatch(operation, payload),
             "catalog" => {
                 // 常态复用写连接上的分类型缓存。批量写入期间用独立快照，不等待备份或提交。
                 if let Ok(mut store) = self.writer.try_lock() {
@@ -51,15 +55,66 @@ impl StoreService {
                 }
                 lock(&self.reader)?.query(&payload)
             }
+            "table_session" => {
+                let _preview = lock(&self.preview)?;
+                let kind: Kind =
+                    serde_json::from_value(payload["kind"].clone()).map_err(|_| "请选择分类")?;
+                let table = crate::table_import::read(&payload)?;
+                let id = uuid::Uuid::new_v4().to_string();
+                let mut result = crate::table_import::inspect_table(kind, &table)?;
+                result["session"] = json!(id);
+                *lock(&self.table)? = Some((id, kind, table));
+                Ok(result)
+            }
+            "table_release" => {
+                let _preview = lock(&self.preview)?;
+                let mut active = lock(&self.table)?;
+                if active
+                    .as_ref()
+                    .is_some_and(|(id, _, _)| payload["session"] == *id)
+                {
+                    *active = None;
+                    let mut store = lock(&self.writer)?;
+                    store.report = None;
+                    store.pending_import = None;
+                }
+                Ok(Value::Null)
+            }
+            "table_row" => {
+                let active = lock(&self.table)?;
+                let (_, _, table) = active
+                    .as_ref()
+                    .filter(|(id, _, _)| payload["session"] == *id)
+                    .ok_or("请重新打开表格")?;
+                let row = payload["row"].as_u64().ok_or("缺少行号")? as usize;
+                let i = table
+                    .rows
+                    .binary_search_by_key(&row, |(n, _)| *n)
+                    .map_err(|_| "找不到原始行")?;
+                Ok(json!(table.rows[i].1))
+            }
             "table_import_preview" => {
                 let _preview = lock(&self.preview)?;
-                lock(&self.writer)?.pending_import = None;
-                let (items, errors) = crate::table_import::parse(&payload)?;
+                {
+                    let mut writer = lock(&self.writer)?;
+                    writer.pending_import = None;
+                    writer.report = None;
+                }
+                let (items, errors) = if let Some(session) = payload.get("session") {
+                    let active = lock(&self.table)?;
+                    let (_, _, table) = active
+                        .as_ref()
+                        .filter(|(id, k, _)| session == id && payload["kind"] == k.key())
+                        .ok_or("表格已过期，请重新打开")?;
+                    crate::table_import::parse_table(&payload, table)?
+                } else {
+                    crate::table_import::parse(&payload)?
+                };
                 let mut store = lock(&self.writer)?;
                 let version = store.data_version()?;
                 store.merge(&payload, items, errors, version)
             }
-            "import_preview" | "restore_backup" => {
+            "hardware_preview" | "import_preview" | "restore_backup" => {
                 let _preview = lock(&self.preview)?;
                 lock(&self.writer)?.dispatch(operation, payload)
             }

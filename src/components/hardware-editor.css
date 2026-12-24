@@ -1,0 +1,255 @@
+.hardware-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.import-entry > .hardware-actions {
+  margin-bottom: 14px;
+}
+.import-entry > .hardware-actions button {
+  flex: 1;
+  padding: 9px 5px;
+}
+.hardware-editor {
+  display: flex;
+  flex-direction: column;
+  max-height: 72dvh;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.hardware-editor-scroll {
+  padding: 18px 24px;
+  overflow: auto;
+  min-height: 0;
+}
+.hardware-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 29%);
+  gap: 24px;
+}
+.hardware-editor aside {
+  background: var(--surface-subtle);
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  align-self: start;
+  overflow-wrap: anywhere;
+}
+.hardware-editor h3,
+.hardware-editor summary {
+  font-size: 14px;
+  margin: 8px 0 14px;
+}
+.hardware-editor summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.hardware-editor p {
+  line-height: 1.7;
+  margin: 8px 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.hardware-editor .error {
+  color: var(--danger);
+}
+.hardware-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  margin-bottom: 18px;
+}
+.hardware-editor label {
+  display: block;
+  font-size: 12px;
+}
+.hardware-editor aside label {
+  margin: 10px 0;
+}
+.hardware-editor input:not([type="checkbox"]),
+.hardware-editor textarea,
+.import-correction input,
+.hardware-actions select,
+.hardware-actions input[type="search"] {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  margin-top: 5px;
+  border-radius: 7px;
+  border: 1px solid var(--line-strong);
+  background: var(--field);
+  font: inherit;
+  color: var(--ink);
+  padding: 9px;
+}
+.hardware-actions select,
+.hardware-actions input[type="search"] {
+  width: auto;
+  max-width: 100%;
+}
+.hardware-editor footer {
+  border-top: 1px solid var(--line);
+  padding: 12px 22px;
+  justify-content: flex-end;
+}
+.hardware-editor footer button:first-child {
+  margin-right: auto;
+}
+.hardware-metrics strong {
+  color: var(--accent);
+  font-size: 20px;
+}
+.hardware-copy {
+  padding: 10px 2px;
+  width: 100%;
+  justify-content: flex-start;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.hardware-copy:hover {
+  color: var(--accent);
+}
+.hardware-editor > .notice {
+  margin: 0 16px 8px;
+}
+@media (max-width: 800px) {
+  .hardware-editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .hardware-editor-scroll {
+    padding: 14px;
+  }
+  .hardware-editor footer {
+    padding: 10px;
+    gap: 6px;
+  }
+  .hardware-editor footer button {
+    flex: auto;
+    font-size: 12px;
+    padding: 8px;
+  }
+  .hardware-fields {
+    gap: 10px;
+  }
+  .import-entry > .hardware-actions button {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+
+.hardware-history-row {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.hardware-history-row .hardware-actions {
+  color: var(--muted);
+  font-size: 12px;
+}
+.hardware-history-row .hardware-actions span:first-child {
+  margin-right: auto;
+}
+.import-correction {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  padding: 10px;
+}
+.library .filter-row select.hardware-source {
+  width: 105px;
+  min-width: 96px;
+  flex: none;
+}
+@media (max-width: 700px) {
+  .library .filter-row {
+    flex-wrap: wrap;
+  }
+  .library .filter-row select.hardware-source {
+    min-width: 80px;
+    width: 90px;
+  }
+}
+
+.import-entry .import-entry-template {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  margin: 14px 0 10px;
+}
+.import-entry .import-drop-zone {
+  padding: 16px;
+}
+.import-entry .import-drop-zone small {
+  max-width: 100%;
+  margin-top: 12px;
+}
+.import-entry .import-entry-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+.import-entry .import-entry-icon svg {
+  width: 24px;
+}
+.import-entry .import-drop-zone h3 {
+  margin-top: 8px;
+}
+.import-entry .import-drop-zone p {
+  margin-bottom: 10px;
+}
+@media (max-height: 780px) and (min-width: 701px) {
+  .modal .import-entry {
+    max-height: calc(90dvh - 105px);
+    padding-block: 14px;
+  }
+  .import-entry .import-drop-zone {
+    padding-block: 12px;
+  }
+  .import-entry .import-entry-icon {
+    display: none;
+  }
+  .import-entry .import-drop-zone h3 {
+    margin-top: 0;
+  }
+}
+@media (max-width: 700px) {
+  .import-entry .import-entry-template {
+    grid-template-columns: 1fr 1fr;
+  }
+  .import-entry .import-entry-template > div:first-child {
+    grid-column: 1/-1;
+  }
+  .import-entry .import-entry-template button {
+    justify-self: stretch;
+  }
+}
+
+.import-entry .import-drop-zone small {
+  text-wrap: balance;
+}
+.hardware-import .hardware-actions {
+  margin: 12px 0;
+}
+.hardware-import .hardware-actions select,
+.hardware-import .hardware-actions input[type="search"] {
+  width: auto;
+  margin-top: 0;
+  max-width: 100%;
+}
+.hardware-import .hardware-actions select {
+  margin-right: auto;
+}
+.hardware-import .hardware-actions button {
+  min-height: 32px;
+}
+.hardware-import .hardware-actions button:disabled {
+  color: var(--muted);
+  opacity: 0.8;
+}
+.import-errors li .text-button,
+.import-errors strong + .text-button {
+  margin-left: 8px;
+}

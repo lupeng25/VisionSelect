@@ -20,11 +20,13 @@ import {
   Search,
   ScanLine,
   SlidersHorizontal,
-  Upload,
+  Plus,
 } from "lucide-react";
 import { request, errorText } from "../api";
 import { useCompactLayout } from "../useCompactLayout";
 import { HardwareImport } from "./HardwareImport";
+import { HardwareHistory } from "./HardwareHistory";
+import { HardwareEditor, type EditorMode } from "./HardwareEditor";
 import { HardwareImportEntry } from "./HardwareImportEntry";
 import {
   kinds,
@@ -129,6 +131,9 @@ export function HardwareLibrary({
   const [revision, setRevision] = useState(0);
   const [preview, setPreview] = useState<{
     token: string | null;
+    report: string;
+    matched: number;
+    invalid: number;
     errors: { row: number; message: string }[];
     rows: {
       model: string;
@@ -141,10 +146,16 @@ export function HardwareLibrary({
     added: number;
     updated: number;
   } | null>(null);
+  const [legacyOffset, setLegacyOffset] = useState(0);
   const [legacyFile, setLegacyFile] = useState<File | null>(null);
   const [policy, setPolicy] = useState("fill");
   const [importing, setImporting] = useState(false);
   const [tableFile, setTableFile] = useState<File | null>(null);
+  const [history, showHistory] = useState<{ item?: Hardware } | null>(null);
+  const [source, setSource] = useState("");
+  const [editor, edit] = useState<{ mode: EditorMode; item?: Hardware } | null>(
+    null,
+  );
   const [importEntry, setImportEntry] = useState(false);
   const { captureInput, takeDelay } = useInputDelay(SEARCH_DELAY_MS);
   const tableScroll = useRef<HTMLDivElement>(null);
@@ -174,6 +185,7 @@ export function HardwareLibrary({
   } | null>(null);
   const filterError = catalogFilterError(filters, schema);
   const query = {
+    source,
     kind,
     search,
     manufacturer: brand,
@@ -242,6 +254,7 @@ export function HardwareLibrary({
     setImporting(true);
     setPolicy(strategy);
     setLegacyFile(file);
+    setLegacyOffset(0);
     setPreview(null);
     setImportNotice(null);
     try {
@@ -259,7 +272,14 @@ export function HardwareLibrary({
         type = "legacy";
       } else {
         content = await file.text();
-        type = extension === "json" ? "json" : "csv";
+        type =
+          extension === "json"
+            ? /^\s*\{\s*"format"\s*:\s*"VisionSelect\.hardware\.1"/.test(
+                content,
+              )
+              ? "user"
+              : "json"
+            : "csv";
       }
       if (type === "json") changeKind("three_d");
       setPreview(
@@ -276,13 +296,29 @@ export function HardwareLibrary({
       setImporting(false);
     }
   }
+  async function legacyPage(offset: number) {
+    if (!preview) return;
+    setImporting(true);
+    try {
+      const result = await request<Pick<typeof preview, "errors" | "rows">>(
+        "import_page",
+        { report: preview.report, offset, error_offset: offset },
+      );
+      setPreview({ ...preview, ...result });
+      setLegacyOffset(offset);
+    } catch (e) {
+      setImportNotice({ text: errorText(e), error: true });
+    } finally {
+      setImporting(false);
+    }
+  }
   async function commit() {
     if (!preview) return;
     setImporting(true);
     try {
       const result = await request<{ imported: number; backup: string }>(
         "import_commit",
-        { token: preview.token },
+        { token: preview.token, name: legacyFile?.name },
       );
       setPreview(null);
       setRevision((v) => v + 1);
@@ -358,8 +394,8 @@ export function HardwareLibrary({
           }}
           disabled={importing}
         >
-          <Upload size={15} />
-          导入硬件
+          <Plus size={15} />
+          添加硬件
         </button>
         <input
           className="hidden"
@@ -373,9 +409,53 @@ export function HardwareLibrary({
           }}
         />
       </div>
+      {history && (
+        <HardwareHistory
+          {...history}
+          onClose={() => showHistory(null)}
+          onChange={(text) => {
+            showHistory(null);
+            setSelected(null);
+            setOffset(0);
+            setRevision((v) => v + 1);
+            setImportNotice({ text, error: false });
+            onImported();
+          }}
+        />
+      )}
+      {editor && (
+        <HardwareEditor
+          {...editor}
+          kind={kind}
+          brands={metadata[kind]?.brands ?? []}
+          onClose={() => edit(null)}
+          onFile={(file) => {
+            edit(null);
+            setTableFile(file);
+          }}
+          onSaved={(item, use, again) => {
+            if (!again) edit(null);
+            setSource("");
+            changeFilters({ ...emptyCatalogFilters(), search: item.model });
+            setRevision((v) => v + 1);
+            onImported();
+            setImportNotice({ text: item.model + " 已保存。", error: false });
+            if (use) onChoose(item);
+          }}
+        />
+      )}
       {importEntry && (
         <HardwareImportEntry
           kind={kind}
+          onHistory={() => {
+            setImportEntry(false);
+            showHistory({});
+          }}
+          onAction={(mode, k) => {
+            setImportEntry(false);
+            changeKind(k);
+            edit({ mode });
+          }}
           onClose={() => setImportEntry(false)}
           onFile={(file, importedKind) => {
             setImportEntry(false);
@@ -391,6 +471,11 @@ export function HardwareLibrary({
           onClose={() => setTableFile(null)}
           onImported={(result, importedKind) => {
             setTableFile(null);
+            setSource("");
+            setFiltersByKind((prev) => ({
+              ...prev,
+              [importedKind]: emptyCatalogFilters(),
+            }));
             setKind(importedKind);
             setRevision((v) => v + 1);
             setOffset(0);
@@ -408,10 +493,7 @@ export function HardwareLibrary({
       {preview && (
         <div className="import-preview">
           <div>
-            <strong>
-              合并预览 ·{" "}
-              {legacyFile?.name.endsWith(".json") ? "三维相机" : "旧库按原分类"}
-            </strong>
+            <strong>合并预览 · {legacyFile?.name ?? "旧库按原分类"}</strong>
             <select
               aria-label="同型号合并策略"
               value={policy}
@@ -425,7 +507,28 @@ export function HardwareLibrary({
               <option value="replace">覆盖文件中提供的非空参数</option>
             </select>
             <details>
-              <summary>查看变化（前 100 条，未提供的字段保留）</summary>
+              <summary>查看变化（未提供的字段保留）</summary>
+              {Math.max(preview.matched, preview.invalid) > 100 && (
+                <div className="hardware-actions">
+                  <button
+                    disabled={importing || !legacyOffset}
+                    onClick={() => legacyPage(legacyOffset - 100)}
+                  >
+                    上一页
+                  </button>
+                  第 {legacyOffset / 100 + 1} 页
+                  <button
+                    disabled={
+                      importing ||
+                      legacyOffset + 100 >=
+                        Math.max(preview.matched, preview.invalid)
+                    }
+                    onClick={() => legacyPage(legacyOffset + 100)}
+                  >
+                    下一页
+                  </button>
+                </div>
+              )}
               <div
                 style={{
                   maxHeight: 140,
@@ -450,8 +553,9 @@ export function HardwareLibrary({
                 ))}
               </div>
             </details>
-            {preview.errors.length > 0 && (
+            {preview.invalid > 0 && (
               <p role="alert">
+                共 {preview.invalid} 条错误。
                 {preview.errors
                   .map((e) => "第 " + e.row + " 条记录 · " + e.message)
                   .join("，")}
@@ -507,6 +611,20 @@ export function HardwareLibrary({
             </button>
           )}
         </label>
+        <select
+          className="hardware-source"
+          aria-label="筛选来源"
+          value={source}
+          onChange={(e) => {
+            setSource(e.target.value);
+            setOffset(0);
+            setSelected(null);
+          }}
+        >
+          <option value="">全部来源</option>
+          <option value="builtin">内置资料</option>
+          <option value="user">用户硬件</option>
+        </select>
         <select
           aria-label="筛选厂家"
           value={brand}
@@ -738,6 +856,30 @@ export function HardwareLibrary({
                   </span>
                   <h3>{selected.model}</h3>
                   <p>{displayManufacturer(selected.manufacturer)}</p>
+                </div>
+                <div className="hardware-actions">
+                  <button
+                    className="secondary small"
+                    onClick={() => edit({ mode: "copy", item: selected })}
+                  >
+                    复制为新型号
+                  </button>
+                  {selected.origin !== "内置资料" && (
+                    <>
+                      <button
+                        className="secondary small"
+                        onClick={() => edit({ mode: "edit", item: selected })}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        className="secondary small"
+                        onClick={() => showHistory({ item: selected })}
+                      >
+                        删除或恢复内置
+                      </button>
+                    </>
+                  )}
                 </div>
                 <dl className="specification-list" aria-label="设备详细规格">
                   {Object.entries(specificationLabels)

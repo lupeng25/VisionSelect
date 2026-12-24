@@ -134,7 +134,7 @@ impl Store {
         {
             return Err("数据库已变化，请重试".into());
         }
-        tx.execute_batch("DELETE FROM hardware; DELETE FROM projects; DELETE FROM metadata;")
+        tx.execute_batch("DELETE FROM hardware_batches;DELETE FROM hardware_changes;DELETE FROM hardware; DELETE FROM projects; DELETE FROM metadata;")
             .map_err(err)?;
         let mut hardware = db
             .prepare("SELECT id,kind,document FROM hardware")
@@ -188,7 +188,36 @@ impl Store {
         if !seeded {
             return Err("不是有效的工作台备份".into());
         }
+        // 旧版备份没有批次表，恢复时不可沿用当前库的撤销记录。
+        if db.table_exists(None, "hardware_batches").map_err(err)? {
+            for (sql, insert, n) in [
+                (
+                    "SELECT id,created,label,count,undone FROM hardware_batches",
+                    "INSERT INTO hardware_batches VALUES(?1,?2,?3,?4,?5)",
+                    5,
+                ),
+                (
+                    "SELECT batch,id,prior,after FROM hardware_changes",
+                    "INSERT INTO hardware_changes VALUES(?1,?2,?3,?4)",
+                    4,
+                ),
+            ] {
+                let mut query = db.prepare(sql).map_err(err)?;
+                let mut rows = query.query([]).map_err(err)?;
+                let mut write = tx.prepare(insert).map_err(err)?;
+                while let Some(row) = rows.next().map_err(err)? {
+                    let values = (0..n)
+                        .map(|index| row.get::<_, rusqlite::types::Value>(index))
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                        .map_err(err)?;
+                    write
+                        .execute(rusqlite::params_from_iter(values))
+                        .map_err(err)?;
+                }
+            }
+        }
         tx.commit().map_err(err)?;
+        self.report = None;
         self.indexes.clear();
         self.pending_import = None;
         Ok(json!({"backup":backup,"restored":count}))

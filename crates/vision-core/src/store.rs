@@ -2,6 +2,7 @@ use crate::{Result, calculator, catalog, catalog_filter, engine, model::*};
 use chrono::Utc;
 mod backups;
 mod catalog_index;
+mod history;
 mod imports;
 mod projects;
 mod service;
@@ -17,7 +18,8 @@ pub struct Store {
     connection: Connection,
     directory: PathBuf,
     indexes: std::collections::HashMap<Kind, catalog_index::CatalogIndex>,
-    pending_import: Option<(String, Vec<Hardware>, i64)>,
+    report: Option<imports::Report>,
+    pending_import: Option<(String, std::sync::Arc<Vec<Hardware>>, i64)>,
 }
 impl Store {
     pub fn open(directory: &Path) -> Result<Self> {
@@ -63,6 +65,7 @@ impl Store {
             connection,
             directory: directory.to_path_buf(),
             indexes: Default::default(),
+            report: None,
             pending_import: None,
         })
     }
@@ -129,6 +132,8 @@ impl Store {
              CREATE INDEX IF NOT EXISTS hardware_order ON hardware(kind,manufacturer COLLATE NOCASE,model COLLATE NOCASE,id);
              CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, name TEXT NOT NULL, document TEXT NOT NULL, updated_at TEXT NOT NULL);
              CREATE INDEX IF NOT EXISTS projects_recent ON projects(updated_at DESC,id);
+             CREATE TABLE IF NOT EXISTS hardware_batches(id INTEGER PRIMARY KEY AUTOINCREMENT,created TEXT,label TEXT,count INTEGER,undone INTEGER NOT NULL DEFAULT 0);
+             CREATE TABLE IF NOT EXISTS hardware_changes(batch INTEGER,id TEXT,prior TEXT,after BLOB,PRIMARY KEY(batch,id)) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY, value TEXT);"
         ).map_err(db_error)?;
         if version == 0 {
@@ -205,6 +210,7 @@ impl Store {
             }
             "project_page" => self.project_page(&payload),
             "catalog" => self.query(&payload),
+            "match_3d" | "scan_camera" => self.scan_catalog(operation, &payload),
             "save_project" => {
                 let project = parse_project(&payload["project"])?;
                 let expected = payload["revision"].as_str();
@@ -295,6 +301,20 @@ impl Store {
                     .map_err(|_| "请选择硬件分类")?;
                 serde_json::to_value(crate::table_import::fields(kind)).map_err(|e| e.to_string())
             }
+            "hardware_template_xlsx" => {
+                use base64::Engine;
+                Ok(json!(base64::engine::general_purpose::STANDARD.encode(
+                    crate::hardware_template::workbook().map_err(db_error)?
+                )))
+            }
+            "hardware_paste" => crate::table_import::paste(&payload),
+            "import_page" => self.import_page(&payload),
+            "hardware_history" => self.history(&payload),
+            "hardware_undo" => self.undo(&payload),
+            "hardware_remove" => self.remove_hardware(&payload),
+            "hardware_export" => self.export_hardware(),
+            "hardware_check" => self.check_hardware(&payload, false),
+            "hardware_preview" => self.check_hardware(&payload, true),
             "table_import_preview" => self.preview_table(&payload),
             "import_commit" => self.commit(&payload, |_, _, _| {}),
             _ => Err("未知操作".into()),
@@ -305,6 +325,7 @@ impl Store {
         let result = || -> Result<Value> {
             match operation {
                 "table_import_inspect" => crate::table_import::inspect(payload),
+                "calculate_3d" => crate::scan::calculate(payload),
                 "calculate_2d" => {
                     let input: calculator::CalculationInput =
                         serde_json::from_value(payload["input"].clone())
@@ -329,9 +350,12 @@ impl Store {
             }
         };
         match operation {
-            "table_import_inspect" | "evaluate" | "calculate_2d" | "export_project" | "report" => {
-                Some(result())
-            }
+            "table_import_inspect"
+            | "evaluate"
+            | "calculate_3d"
+            | "calculate_2d"
+            | "export_project"
+            | "report" => Some(result()),
             _ => None,
         }
     }
@@ -366,8 +390,25 @@ fn db_error(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 fn upsert(connection: &Connection, item: &Hardware) -> Result<()> {
-    connection.prepare_cached("INSERT INTO hardware(id,kind,manufacturer,model,document) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET manufacturer=excluded.manufacturer,model=excluded.model,document=excluded.document").map_err(db_error)?.execute(
-        params![item.id,item.kind.key(),item.manufacturer,item.model,serde_json::to_string(item).map_err(|e|e.to_string())?]).map_err(|e|e.to_string())?;
+    write_hardware(
+        connection,
+        item,
+        &serde_json::to_string(item).map_err(db_error)?,
+    )
+}
+const WRITE_HARDWARE: &str = "INSERT INTO hardware(id,kind,manufacturer,model,document) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET manufacturer=excluded.manufacturer,model=excluded.model,document=excluded.document";
+fn write_hardware(connection: &Connection, item: &Hardware, doc: &str) -> Result<()> {
+    connection
+        .prepare_cached(WRITE_HARDWARE)
+        .map_err(db_error)?
+        .execute(params![
+            item.id,
+            item.kind.key(),
+            item.manufacturer,
+            item.model,
+            doc
+        ])
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 fn parse_project(value: &Value) -> Result<Project> {

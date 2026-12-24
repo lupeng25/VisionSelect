@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { FileSpreadsheet, Upload, LoaderCircle } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { isAndroidApp, isDesktopApp } from "../platform";
-import { request, errorText } from "../api";
+import { request, errorText, saveHardwareData, nativeTables } from "../api";
 import { kinds, titles, type Kind } from "../types";
 import { Modal } from "./Modal";
 import { TemplateDownload } from "./TemplateDownload";
@@ -10,14 +10,19 @@ import { TemplateDownload } from "./TemplateDownload";
 export function HardwareImportEntry({
   kind: initialKind,
   onClose,
+  onHistory,
+  onAction,
   onFile,
 }: {
   kind: Kind;
   onClose: () => void;
+  onHistory: () => void;
+  onAction: (mode: "new" | "paste" | "copy", kind: Kind) => void;
   onFile: (file: File, kind: Kind) => void;
 }) {
   const [kind, setKind] = useState(initialKind);
   const [fields, setFields] = useState<{ key: string; label: string }[]>([]);
+  const [xlsx, setXlsx] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [reading, setReading] = useState(false);
@@ -25,6 +30,47 @@ export function HardwareImportEntry({
   const input = useRef<HTMLInputElement>(null);
   const receiver = useRef(onFile);
   receiver.current = onFile;
+  async function openPath(path: string) {
+    const name = path.split(/[\\/]/).pop()!;
+    if (/\.(xlsx|xls|csv)$/i.test(name)) {
+      const file = new File([], name);
+      nativeTables.set(file, path);
+      return file;
+    }
+    const result = await invoke<{ name: string; content: string }>(
+      "read_hardware_import_file",
+      { path },
+    );
+    return new File(
+      [Uint8Array.from(atob(result.content), (char) => char.charCodeAt(0))],
+      result.name,
+    );
+  }
+  async function choose() {
+    if (!isDesktopApp()) {
+      input.current?.click();
+      return;
+    }
+    setReading(true);
+    setError("");
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const path = await open({
+        multiple: false,
+        filters: [
+          {
+            name: "硬件参数文件",
+            extensions: ["xlsx", "xls", "csv", "json", "sqlite", "db"],
+          },
+        ],
+      });
+      if (path) accept(await openPath(path));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setReading(false);
+    }
+  }
   function accept(file: File) {
     if (!/\.(xlsx|xls|csv|json|db|sqlite)$/i.test(file.name)) {
       setError("请选择 Excel、CSV、三维 JSON 或旧数据库文件。");
@@ -40,6 +86,7 @@ export function HardwareImportEntry({
     let current = true;
     setLoading(true);
     setFields([]);
+    setXlsx("");
     setError("");
     request<{ key: string; label: string }[]>("table_import_fields", { kind })
       .then((result) => {
@@ -78,16 +125,9 @@ export function HardwareImportEntry({
           inFlight = true;
           setReading(true);
           setError("");
-          void invoke<{ name: string; content: string }>(
-            "read_hardware_import_file",
-            { path: event.payload.paths[0] },
-          )
-            .then((result) => {
-              if (disposed) return;
-              const bytes = Uint8Array.from(atob(result.content), (char) =>
-                char.charCodeAt(0),
-              );
-              receiver.current(new File([bytes], result.name), kind);
+          void openPath(event.payload.paths[0])
+            .then((file) => {
+              if (!disposed) receiver.current(file, kind);
             })
             .catch((e) => {
               if (!disposed) setError(errorText(e));
@@ -111,8 +151,8 @@ export function HardwareImportEntry({
   }, [kind]);
   return (
     <Modal
-      title="导入硬件"
-      subtitle="先选择导入方式，再核对字段与参数差异。"
+      title="添加硬件"
+      subtitle="选择硬件分类，录入单台设备或批量导入。"
       onClose={onClose}
     >
       <div
@@ -160,6 +200,18 @@ export function HardwareImportEntry({
             ))}
           </select>
         </label>
+        <div className="hardware-actions">
+          {(["new", "copy", "paste"] as const).map((mode, i) => (
+            <button
+              key={mode}
+              disabled={reading}
+              className={i === 0 ? "primary" : "secondary"}
+              onClick={() => onAction(mode, kind)}
+            >
+              {["手动新增", "复制已有型号", "粘贴参数"][i]}
+            </button>
+          ))}
+        </div>
         <div className={"import-drop-zone" + (dragging ? " dragging" : "")}>
           <span className="import-entry-icon">
             <FileSpreadsheet size={32} />
@@ -171,12 +223,8 @@ export function HardwareImportEntry({
                 ? "导入硬件参数文件"
                 : "拖入硬件参数文件"}
           </h3>
-          <p>Excel / CSV 参数表，可选择工作表、对应中文字段。</p>
-          <button
-            className="primary"
-            disabled={reading}
-            onClick={() => input.current?.click()}
-          >
+          <p>批量导入与旧库迁移均先预览，确认后自动备份。</p>
+          <button className="primary" disabled={reading} onClick={choose}>
             {reading ? (
               <LoaderCircle size={16} className="spin" />
             ) : (
@@ -197,25 +245,49 @@ export function HardwareImportEntry({
             }}
           />
           <small>
-            支持 XLSX、XLS、CSV；也可导入三维 JSON、旧 SQLite 库。单文件不超过
-            32 MB。
+            支持 XLSX、XLS、CSV；也可导入用户硬件 JSON、三维 JSON 或旧 SQLite
+            库。单文件不超过 32 MB。
           </small>
         </div>
         <div className="import-entry-template">
           <div>
-            <strong>还没有参数表？</strong>
-            <p>下载{titles[kind]} CSV 表头模板，再用 Excel 填写。</p>
+            <strong>批量导入模板</strong>
+            <p>Excel 含全部分类，CSV 仅含{titles[kind]}。</p>
           </div>
+          <button
+            className="secondary small"
+            disabled={reading}
+            onClick={async () => {
+              setXlsx("");
+              setReading(true);
+              setError("");
+              try {
+                if (await saveHardwareData("硬件导入模板.xlsx"))
+                  setXlsx("已生成硬件导入模板.xlsx");
+              } catch (e) {
+                setError(errorText(e));
+              } finally {
+                setReading(false);
+              }
+            }}
+          >
+            Excel 模板
+          </button>
           <TemplateDownload
             kind={kind}
             fields={fields}
             disabled={loading || reading}
-            label={loading ? "加载模板…" : "下载模板"}
+            label={loading ? "加载模板…" : "CSV 模板"}
           />
+          {xlsx && (
+            <p className="template-feedback" role="status">
+              {xlsx}
+            </p>
+          )}
         </div>
-        <p className="import-entry-note">
-          下一步会展示字段对应、错误行及参数变化，确认后才写入；导入前自动备份。
-        </p>
+        <button disabled={reading} className="text-button" onClick={onHistory}>
+          变更历史与用户硬件导出
+        </button>
       </div>
     </Modal>
   );

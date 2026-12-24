@@ -17,7 +17,6 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCompactLayout } from "../useCompactLayout";
 import {
-  ArrowDownToLine,
   ArrowRight,
   Calculator,
   CheckCircle2,
@@ -48,6 +47,8 @@ import {
   type CalculationResult,
 } from "../calculation";
 
+import { CalculatorHeader } from "./CalculatorHeader";
+
 const tools = {
   resolution: {
     title: "视场与分辨率",
@@ -70,6 +71,10 @@ const tools = {
     icon: Database,
   },
 };
+const tabs = calculationKinds.map((kind) => ({
+  id: "calculator-tab-" + kind,
+  ...tools[kind],
+}));
 const fovFields: Field[] = [
   { key: "fov_width", title: "目标视场宽度", unit: "mm" },
   { key: "fov_height", title: "目标视场高度", unit: "mm" },
@@ -243,9 +248,7 @@ export function Calculator2D({
     input: string;
     message: string;
   } | null>(null);
-  const [source, setSource] = useState(
-    "参数可手动输入；计算草稿与工程方案分别保存。",
-  );
+  const [source, setSource] = useState("");
   const [reading, setReading] = useState(false);
   const compact = useCompactLayout();
   const pageRef = useRef<HTMLDivElement>(null);
@@ -348,7 +351,7 @@ export function Calculator2D({
       return;
     }
     setDraft((d) => ({ ...d, [active]: { ...d[active], [key]: value } }));
-    setSource("手动调整中；计算结果不会自动改写当前方案。");
+    setSource("");
   }
   function select(kind: CalculationKind) {
     setMobileView("inputs");
@@ -491,79 +494,27 @@ export function Calculator2D({
       onInputCapture={captureInput}
       data-mobile-view={mobileView}
     >
-      <div className="page-title">
-        <div>
-          <span className="eyebrow">2D VISION CALCULATOR</span>
-          <h1>
-            2D 选型计算
-            <span className="title-dot" />
-          </h1>
-          <p>把现场条件转成相机与镜头参数，先计算，再选型。</p>
+      <CalculatorHeader
+        title="2D 选型计算"
+        scope="面阵成像"
+        label="计算类型"
+        panelId="calculator-panel"
+        tabs={tabs}
+        active={calculationKinds.indexOf(active)}
+        onSelect={(index) => select(calculationKinds[index])}
+        reading={reading}
+        onRead={readProject}
+      />
+      {(storageError || source) && (
+        <div className="calculation-source" role="status">
+          <CircleDot size={14} />
+          <span>
+            {storageError
+              ? "计算草稿无法写入本地，请在关闭前记录重要参数。"
+              : source}
+          </span>
         </div>
-        <button
-          className="secondary"
-          onClick={() => void readProject()}
-          disabled={reading}
-        >
-          {reading ? (
-            <LoaderCircle size={16} className="spin" />
-          ) : (
-            <ArrowDownToLine size={16} />
-          )}
-          读取当前方案
-        </button>
-      </div>
-      <div className="calculation-tabs" role="tablist" aria-label="计算类型">
-        {calculationKinds.map((kind, index) => {
-          const tool = tools[kind];
-          return (
-            <button
-              key={kind}
-              id={`calculator-tab-${kind}`}
-              type="button"
-              role="tab"
-              aria-selected={kind === active}
-              aria-controls="calculator-panel"
-              tabIndex={kind === active ? 0 : -1}
-              className={kind === active ? "active" : ""}
-              onClick={() => select(kind)}
-              onKeyDown={(e) => {
-                const next =
-                  e.key === "ArrowRight"
-                    ? (index + 1) % 4
-                    : e.key === "ArrowLeft"
-                      ? (index + 3) % 4
-                      : e.key === "Home"
-                        ? 0
-                        : e.key === "End"
-                          ? 3
-                          : -1;
-                if (next >= 0) {
-                  e.preventDefault();
-                  select(calculationKinds[next]);
-                  e.currentTarget.parentElement
-                    ?.querySelectorAll<HTMLButtonElement>("[role=tab]")
-                    [next]?.focus();
-                }
-              }}
-            >
-              <tool.icon size={19} />
-              <span>
-                <strong>{tool.title}</strong>
-                <small>{tool.subtitle}</small>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="calculation-source" role="status">
-        <CircleDot size={14} />
-        <span>
-          {storageError
-            ? "计算草稿无法写入本地，请在关闭前记录重要参数。"
-            : source}
-        </span>
-      </div>
+      )}
       <nav className="mobile-calculation-nav" aria-label="计算步骤">
         {[
           ["inputs", "填写条件"],

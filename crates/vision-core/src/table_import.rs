@@ -31,6 +31,8 @@ pub fn fields(kind: Kind) -> Vec<Field> {
             ("resolution_x", "水平像素 / px", true),
             ("resolution_y", "垂直像素 / px", true),
             ("pixel_size_um", "像元尺寸 / μm", true),
+            ("sensor_model", "传感器型号", false),
+            ("megapixel_rating", "标称分辨率 / MP", true),
             ("sensor_format", "传感器规格", false),
             ("color_mode", "色彩模式", false),
             ("pixel_format", "传输像素格式", false),
@@ -67,10 +69,16 @@ pub fn fields(kind: Kind) -> Vec<Field> {
             ("mode", "照明模式", false),
             ("active_width_mm", "发光面宽 / mm", true),
             ("active_height_mm", "发光面高 / mm", true),
+            ("power_w", "功率 / W", true),
+            ("voltage_v", "电压 / V", true),
             ("best_for", "适用场景", false),
         ],
         Kind::ThreeD => vec![
             ("technology", "技术路线", false),
+            ("zResolutionUm", "Z 分辨率 / μm", true),
+            ("zLinearityPercentOfRange", "Z 线性度 / %", true),
+            ("xFovMinMm", "全量程最小视场 / mm", true),
+            ("scanRateMinHz", "最低轮廓频率 / Hz", true),
             ("referenceDistanceMm", "参考距离 / mm", true),
             ("workingDistanceMinMm", "最近工作距离 / mm", true),
             ("workingDistanceMaxMm", "最远工作距离 / mm", true),
@@ -91,10 +99,66 @@ pub fn fields(kind: Kind) -> Vec<Field> {
     };
     result.extend(extra.into_iter().map(|(k, l, n)| field(k, l, n)));
     result.extend([
+        field("series", "产品系列", false),
+        field("status", "供货状态", false),
         field("source_url", "来源链接", false),
         field("notes", "备注", false),
     ]);
     result
+}
+fn targets(kind: Kind) -> Vec<Field> {
+    let mut options = fields(kind);
+    match kind {
+        Kind::Camera => options.push(field("resolution", "分辨率（宽×高）", false)),
+        Kind::ThreeD => options.push(field("working_range", "工作距离范围 / mm", false)),
+        _ => {}
+    }
+    options
+}
+pub fn paste(payload: &Value) -> Result<Value> {
+    let kind: Kind = serde_json::from_value(payload["kind"].clone()).map_err(|_| "请选择分类")?;
+    let options = targets(kind);
+    let text = payload["text"].as_str().ok_or("缺少粘贴内容")?;
+    if text.len() > 65536 {
+        return Err("单台参数过长，请按表格导入".into());
+    }
+    let mut values = serde_json::Map::new();
+    let mut ignored = vec![];
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let Some((label, value)) = line.split_once(['：', ':', '\t', '=']) else {
+            ignored.push(line);
+            continue;
+        };
+        let Some(key) = guess(label, &options) else {
+            ignored.push(line);
+            continue;
+        };
+        let value = value.trim();
+        if key == "resolution" && value.ends_with("万像素") {
+            if values.contains_key("megapixel_rating") {
+                ignored.push(line);
+            } else {
+                values.insert("megapixel_rating".into(), json!(value));
+            }
+        } else if matches!(key.as_str(), "resolution" | "working_range") {
+            let pairs = crate::import_values::expand(&key, value)?;
+            if pairs.iter().any(|(k, _)| values.contains_key(*k)) {
+                ignored.push(line);
+                continue;
+            }
+            for (k, v) in pairs {
+                values.insert(k.into(), json!(v));
+            }
+        } else if values.contains_key(&key) {
+            ignored.push(line);
+        } else {
+            values.insert(key, json!(value));
+        }
+    }
+    if values.is_empty() {
+        return Err("没有识别到参数，请使用“厂家：名称”格式".into());
+    }
+    Ok(json!({"values":values,"ignored":ignored}))
 }
 fn normalized(value: &str) -> String {
     value
@@ -105,22 +169,26 @@ fn normalized(value: &str) -> String {
         .collect()
 }
 fn guess(header: &str, options: &[Field]) -> Option<String> {
-    let normalized_header = normalized(header);
+    let normalized_header = normalized(header.trim_end_matches('*'));
     if let Some(f) = options.iter().find(|f| {
-        normalized(f.key) == normalized_header || normalized(f.label) == normalized_header
+        normalized(f.key) == normalized_header
+            || normalized(f.label) == normalized_header
+            || normalized(f.label.split(" / ").next().unwrap()) == normalized_header
     }) {
         return Some(f.key.into());
     }
     let alias = match header.trim().to_lowercase().as_str() {
-        "产品型号" | "设备型号" | "产品名称" => "model",
-        "品牌" | "制造商" | "生产厂家" | "厂商" | "brand" => "manufacturer",
-        "像元尺寸" | "像素尺寸" => "pixel_size_um",
+        "model name" | "part number" | "产品型号" | "设备型号" | "产品名称" => "model",
+        "vendor" | "品牌" | "制造商" | "生产厂家" | "厂商" | "brand" => "manufacturer",
+        "分辨率" | "resolution (px)" => "resolution",
+        "工作距离范围" | "working distance range" => "working_range",
+        "pixel size" | "pixel size (um)" | "像元尺寸" | "像素尺寸" => "pixel_size_um",
         "水平像素" | "宽度像素" | "分辨率宽" => "resolution_x",
         "垂直像素" | "高度像素" | "分辨率高" => "resolution_y",
-        "帧率" | "最大帧率" => "max_fps",
-        "焦距" => "focal_length_mm",
-        "光学倍率" | "远心倍率" => "pmag",
-        "工作距离" => "nominal_wd_mm",
+        "frame rate" | "fps" | "max frame rate" | "帧率" | "最大帧率" => "max_fps",
+        "focal length" | "焦距" => "focal_length_mm",
+        "magnification" | "光学倍率" | "远心倍率" => "pmag",
+        "working distance" | "工作距离" => "nominal_wd_mm",
         "景深" => "dof_mm",
         "接口" => "interface",
         "镜头卡口" => "lens_mount",
@@ -256,8 +324,10 @@ pub fn read(payload: &Value) -> Result<Table> {
 pub fn inspect(payload: &Value) -> Result<Value> {
     let kind: Kind =
         serde_json::from_value(payload["kind"].clone()).map_err(|_| "请选择硬件分类")?;
-    let table = read(payload)?;
-    let options = fields(kind);
+    inspect_table(kind, &read(payload)?)
+}
+pub fn inspect_table(kind: Kind, table: &Table) -> Result<Value> {
+    let options = targets(kind);
     let mapping: Vec<_> = table.headers.iter().map(|h| guess(h, &options)).collect();
     Ok(
         json!({"headers":table.headers,"sample":table.rows.iter().take(5).map(|(row,values)|json!({"row":row,"values":values})).collect::<Vec<_>>(),"total":table.rows.len(),"sheets":table.sheets,"sheet":table.sheet,"fields":options,"mapping":mapping}),
@@ -266,17 +336,41 @@ pub fn inspect(payload: &Value) -> Result<Value> {
 
 type ParsedHardwareRows = (Vec<(usize, Hardware)>, Vec<Value>);
 
+pub fn manual(payload: &Value) -> Result<Hardware> {
+    let values = payload["values"].as_object().ok_or("请填写设备参数")?;
+    let headers = values.keys().cloned().collect::<Vec<_>>();
+    let mapping = json!({"kind":payload["kind"],"mapping":headers});
+    let table = Table {
+        headers,
+        rows: vec![(
+            1,
+            values
+                .values()
+                .map(|v| v.as_str().unwrap_or_default().to_owned())
+                .collect(),
+        )],
+        sheet: String::new(),
+        sheets: vec![],
+    };
+    let (mut items, errors) = parse_table(&mapping, &table)?;
+    items
+        .pop()
+        .map(|(_, h)| h)
+        .ok_or_else(|| errors[0]["message"].as_str().unwrap_or_default().to_owned())
+}
 pub fn parse(payload: &Value) -> Result<ParsedHardwareRows> {
+    parse_table(payload, &read(payload)?)
+}
+pub fn parse_table(payload: &Value, table: &Table) -> Result<ParsedHardwareRows> {
     let kind: Kind =
         serde_json::from_value(payload["kind"].clone()).map_err(|_| "请选择硬件分类")?;
-    let table = read(payload)?;
     if table.headers.is_empty() {
         return Err("表头行没有内容，请调整表头行号".into());
     }
     if table.rows.is_empty() {
         return Err("表头下没有设备数据".into());
     }
-    let options = fields(kind);
+    let options = targets(kind);
     let mapping: Vec<Option<String>> =
         serde_json::from_value(payload["mapping"].clone()).map_err(|_| "请先完成字段对应")?;
     if mapping.len() != table.headers.len() {
@@ -294,10 +388,36 @@ pub fn parse(payload: &Value) -> Result<ParsedHardwareRows> {
     if !mapped.contains("model") || !mapped.contains("manufacturer") {
         return Err("必须对应型号和厂家两列".into());
     }
+    for (combo, left, right) in [
+        ("resolution", "resolution_x", "resolution_y"),
+        (
+            "working_range",
+            "workingDistanceMinMm",
+            "workingDistanceMaxMm",
+        ),
+    ] {
+        if mapped.contains(combo) && (mapped.contains(left) || mapped.contains(right)) {
+            return Err("组合列和拆分列不能同时对应".into());
+        }
+    }
     let mut items = Vec::new();
     let mut errors = Vec::new();
     let mut seen = HashSet::new();
-    for (row, cells) in table.rows {
+    let excluded: HashSet<usize> = payload["excluded"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|n| n.as_u64().map(|n| n as usize))
+        .collect();
+    let patches: std::collections::HashMap<usize, Vec<String>> = match payload.get("patches") {
+        Some(v) => serde_json::from_value(v.clone()).map_err(|_| "修正行格式无效")?,
+        None => Default::default(),
+    };
+    for &(row, ref original) in &table.rows {
+        if excluded.contains(&row) {
+            continue;
+        }
+        let cells = patches.get(&row).unwrap_or(original);
         let convert = || -> Result<Hardware> {
             if cells.len() > mapping.len() && cells[mapping.len()..].iter().any(|s| !s.is_empty()) {
                 return Err("存在没有表头的数据列".into());
@@ -311,14 +431,24 @@ pub fn parse(payload: &Value) -> Result<ParsedHardwareRows> {
                 if text.is_empty() {
                     continue;
                 }
+                if matches!(key.as_str(), "resolution" | "working_range") {
+                    for (k, s) in crate::import_values::expand(key, text)? {
+                        let f = options.iter().find(|f| f.key == k).unwrap();
+                        let n = crate::import_values::number(f, &s)?;
+                        if !n.is_finite()
+                            || n <= 0.
+                            || n > 1e12
+                            || (key == "resolution" && n.fract() != 0.)
+                        {
+                            return Err(format!("{}：数值超出有效范围", f.label));
+                        }
+                        specs.insert(k.into(), json!(n));
+                    }
+                    continue;
+                }
                 let f = options.iter().find(|f| f.key == key).unwrap();
                 if f.numeric {
-                    let value: f64 = text.parse().map_err(|_| {
-                        format!(
-                            "{}：需要纯数值，单位以目标字段为准（当前：{}）",
-                            f.label, text
-                        )
-                    })?;
+                    let value = crate::import_values::number(f, text)?;
                     let signed = key == "distortion_percent";
                     let zero = ["telecentricity_deg", "wd_tolerance_mm"].contains(&key.as_str());
                     if !value.is_finite()
@@ -336,10 +466,11 @@ pub fn parse(payload: &Value) -> Result<ParsedHardwareRows> {
                     specs.insert(key.clone(), json!(value));
                 } else {
                     let text = match (key.as_str(), text) {
+                        ("manufacturer", s) => crate::import_values::manufacturer(kind, s)?,
                         ("lens_type", "远心" | "远心镜头") => "Telecentric",
                         ("lens_type", "物方远心" | "物方远心镜头") => "ObjectTelecentric",
                         ("lens_type", "双远心") => "BiTelecentric",
-                        ("lens_type", "定焦" | "定焦镜头") => "Fixed",
+                        ("lens_type", "定焦" | "定焦镜头") => "FixedFocal",
                         ("lens_type", "线扫" | "线扫镜头") => "LineScan",
                         ("shutter_type", "全局" | "全局快门") => "Global",
                         ("shutter_type", "滚动" | "滚动快门") => "Rolling",

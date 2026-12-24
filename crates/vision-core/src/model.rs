@@ -146,6 +146,8 @@ pub struct Parameters {
     pub measured_width: f64,
     pub measured_height: f64,
     pub pixel_format: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scan_limits: Option<crate::scan::Limits>,
     pub scan_width: f64,
     pub z_range: f64,
     pub z_repeat: f64,
@@ -184,6 +186,7 @@ impl Default for Parameters {
             measured_width: 24.,
             measured_height: 24.,
             pixel_format: String::new(),
+            scan_limits: None,
             scan_width: 40.,
             z_range: 10.,
             z_repeat: 10.,
@@ -205,6 +208,9 @@ impl Default for Parameters {
 }
 impl Parameters {
     pub fn validate(&self) -> crate::Result<()> {
+        if let Some(limits) = &self.scan_limits {
+            limits.validate()?
+        }
         let values = [
             ("工件宽度", self.width),
             ("工件高度", self.height),

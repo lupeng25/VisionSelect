@@ -133,6 +133,77 @@ impl Store {
         })
     }
 
+    fn cached_catalog(&mut self, kind: Kind) -> Result<&CatalogIndex> {
+        let version = self.data_version()?;
+        if self.indexes.get(&kind).is_none_or(|i| i.version != version) {
+            let index = self.build_index(kind, version)?;
+            self.indexes.insert(kind, index);
+        }
+        Ok(&self.indexes[&kind])
+    }
+    pub(super) fn scan_catalog(&mut self, op: &str, payload: &Value) -> Result<Value> {
+        let index = self.cached_catalog(Kind::ThreeD)?;
+        let cameras = index
+            .entries
+            .iter()
+            .map(|(h, _)| h)
+            .filter(|h| crate::scan::eligible(h));
+        if op == "scan_camera" {
+            let camera = cameras
+                .into_iter()
+                .find(|h| payload["id"] == h.id)
+                .ok_or("未找到线激光轮廓仪，请刷新候选")?;
+            return Ok(json!(camera));
+        }
+        let plan = crate::scan::plan(payload)?;
+        let mut rows = vec![];
+        for h in cameras {
+            let e = crate::scan::evaluate(&plan.parameters, h)?;
+            let issues = e.checks.iter().filter(|c| {
+                matches!(c.status, Status::Failed | Status::Unknown) && c.key != "sampling_margin"
+            });
+            let (mut failed, mut unknown) = (vec![], vec![]);
+            for c in issues {
+                if c.status == Status::Failed {
+                    failed.push(&c.title)
+                } else {
+                    unknown.push(&c.title)
+                }
+            }
+            let group = if !failed.is_empty() {
+                2
+            } else if unknown.is_empty() {
+                0
+            } else {
+                1
+            };
+            let preferred = h.number("scanRateMaxHz").is_some_and(|hz| {
+                hz + 1e-9
+                    >= plan.parameters.scan_speed
+                        / plan.parameters.interval
+                        / plan.parameters.safety
+            });
+            let confidence = unknown.len();
+            let row = json!({
+                "id": h.id,
+                "manufacturer": h.manufacturer,
+                "model": h.model,
+                "failed": failed,
+                "unknown": unknown,
+                "group": group,
+                "preferred": preferred,
+                "fov": e.checks.iter().find(|c|c.key=="scan_fov").and_then(|c|c.actual),
+                "range": h.number("zMeasurementRangeMm"),
+                "pitch": h.number("profileDataIntervalUm"),
+                "repeat": h.number("zRepeatabilityUm"),
+                "rate": h.number("scanRateMaxHz"),
+                "points": h.number("profilePoints")
+            });
+            rows.push(((group, failed.len(), confidence, !preferred), row));
+        }
+        rows.sort_by_key(|(k, _)| *k);
+        Ok(Value::Array(rows.into_iter().map(|(_, r)| r).collect()))
+    }
     pub(super) fn query(&mut self, payload: &Value) -> Result<Value> {
         let kind: Kind =
             serde_json::from_value(payload["kind"].clone()).map_err(|_| "请选择硬件类型")?;
@@ -141,18 +212,12 @@ impl Store {
             .unwrap_or("")
             .trim()
             .to_lowercase();
-        let version = self.data_version()?;
-        if self.indexes.get(&kind).is_none_or(|i| i.version != version) {
-            let index = self.build_index(kind, version)?;
-            self.indexes.insert(kind, index);
-        }
-
         let CatalogIndex {
             schema,
             entries,
             brands,
             ..
-        } = &self.indexes[&kind];
+        } = self.cached_catalog(kind)?;
         let category_total = entries.len();
         let filters = catalog_filter::Filters::parse(&payload["filters"], schema)?;
         let brand = payload["manufacturer"]
@@ -162,8 +227,13 @@ impl Store {
         let offset = payload["offset"].as_u64().unwrap_or(0).min(1_000_000) as usize;
         let limit = payload["limit"].as_u64().unwrap_or(60).clamp(1, 100) as usize;
         let mut rows = filters.matching_rows(schema, brand);
-        if !search.is_empty() {
-            let matches = |row: &usize| entries[*row].1.contains(&search);
+        let source = payload["source"].as_str().unwrap_or_default();
+        if !search.is_empty() || !source.is_empty() {
+            let matches = |row: &usize| {
+                let (item, text) = &entries[*row];
+                (source.is_empty() || (source == "builtin") == (item.origin == "内置资料"))
+                    && (search.is_empty() || text.contains(&search))
+            };
             match &mut rows {
                 Some(rows) => rows.retain(matches),
                 None => rows = Some((0..category_total).filter(matches).collect()),

@@ -592,6 +592,13 @@ fn correct_gocator(item: &mut Hardware) -> bool {
         return false;
     }
     let mut changed = false;
+    if !item.specs.contains_key("xFovMinMm")
+        && item.number("xFovNearMm") == Some(near)
+        && item.number("xFovFarMm") == Some(far)
+    {
+        item.specs.insert("xFovMinMm".into(), json!(near));
+        changed = true;
+    }
     if old_geometry {
         let original = json!({
             "referenceDistanceMm":item.specs.remove("referenceDistanceMm"),

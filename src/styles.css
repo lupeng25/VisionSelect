@@ -2302,51 +2302,67 @@ select {
   }
 }
 .calculator-page {
-  min-height: 0;
+  --calculator-gap: 16px;
+  padding: 22px 26px 16px;
   scrollbar-gutter: stable;
+}
+.calculator-page .calculation-heading,
+.calculator-page .calculation-tabs {
+  margin-bottom: var(--calculator-gap);
+}
+.calculation-heading,
+.calculation-heading > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.calculation-heading {
+  justify-content: space-between;
+}
+.calculation-heading h1 {
+  font-size: 22px;
+  letter-spacing: -0.6px;
+  margin: 0;
+}
+.calculation-heading span {
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
 }
 .calculation-tabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 9px;
+  gap: 8px;
 }
 .calculation-tabs button {
-  padding: 14px 15px;
-  justify-content: flex-start;
-  text-align: left;
-  gap: 11px;
-  border: 1px solid var(--panel-line);
-  border-radius: var(--radius-card);
-  background: var(--surface-wash);
+  display: flex;
+  align-items: center;
+  min-width: 0;
   color: var(--text);
+  background: var(--surface-wash);
+  border: 1px solid var(--panel-line);
+  border-radius: 10px;
+  padding: 14px 3px;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 7px;
 }
 .calculation-tabs button:hover {
   background: var(--surface-hover);
 }
-.calculation-tabs button.active {
+.calculation-tabs button[aria-selected="true"] {
+  color: var(--accent);
   background: var(--accent-soft);
   border-color: var(--selection-line);
-  color: var(--ink);
-  box-shadow: var(--shadow-panel);
-}
-.calculation-tabs strong,
-.calculation-tabs small {
-  display: block;
-}
-.calculation-tabs strong {
-  font-size: 13px;
-}
-.calculation-tabs small {
-  margin-top: 5px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--muted);
+  font-weight: 600;
 }
 .calculation-source {
   display: flex;
   gap: 7px;
   align-items: flex-start;
-  margin: 15px 1px 18px;
+  margin: 0 1px var(--calculator-gap);
   color: var(--muted);
   font-size: 12px;
   line-height: 1.7;
@@ -2602,14 +2618,26 @@ select {
 .calculation-empty[role="alert"] > svg {
   color: var(--danger);
 }
-@media (max-width: 1200px) {
+@media (max-width: 1230px), (max-height: 790px) {
+  .calculator-page {
+    --calculator-gap: 10px;
+    padding: 12px 16px;
+  }
+  .calculation-heading h1 {
+    font-size: 18px;
+  }
   .calculation-tabs button {
-    padding: 12px;
-    gap: 8px;
+    padding: 10px 3px;
+    gap: 5px;
+    font-size: 12px;
   }
-  .calculation-tabs small {
-    display: none;
+}
+@media (max-width: 1040px) {
+  .calculation-tabs button {
+    padding: 7px 0;
   }
+}
+@media (max-width: 1200px) {
   .calculation-layout {
     gap: 14px;
     grid-template-columns: minmax(290px, 0.85fr) minmax(365px, 1.15fr);

@@ -8,14 +8,14 @@ test("Excel 多工作表、表头行及中文字段对应", async ({ page }) => 
   await page.getByRole("button", { name: "硬件资料库", exact: true }).click();
   let chooserCount = 0;
   page.on("filechooser", () => chooserCount++);
-  await page.getByRole("button", { name: "导入硬件", exact: true }).click();
-  const entry = page.getByRole("dialog", { name: "导入硬件", exact: true });
+  await page.getByRole("button", { name: "添加硬件", exact: true }).click();
+  const entry = page.getByRole("dialog", { name: "添加硬件", exact: true });
   await expect(
     entry.getByRole("heading", { name: "拖入硬件参数文件" }),
   ).toBeVisible();
   expect(chooserCount).toBe(0);
   const downloading = page.waitForEvent("download");
-  await entry.getByRole("button", { name: "下载模板", exact: true }).click();
+  await entry.getByRole("button", { name: "CSV 模板", exact: true }).click();
   const downloaded = await downloading;
   expect(downloaded.suggestedFilename()).toBe("面阵相机导入模板.csv");
   await expect(entry.getByRole("status")).toContainText(
@@ -172,9 +172,9 @@ test("GBK CSV 自动识别及重复字段阻止预览", async ({ page }) => {
 test("导入入口支持拖入文件、切换分类和键盘关闭", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "硬件资料库", exact: true }).click();
-  const button = page.getByRole("button", { name: "导入硬件", exact: true });
+  const button = page.getByRole("button", { name: "添加硬件", exact: true });
   await button.click();
-  const entry = page.getByRole("dialog", { name: "导入硬件", exact: true });
+  const entry = page.getByRole("dialog", { name: "添加硬件", exact: true });
   await page.keyboard.press("Escape");
   await expect(entry).toHaveCount(0);
   await expect(button).toBeFocused();
@@ -217,22 +217,22 @@ test("模板失败提示可见且允许重试，切换分类清除旧反馈", as
   });
   await page.goto("/");
   await page.getByRole("button", { name: "硬件资料库", exact: true }).click();
-  await page.getByRole("button", { name: "导入硬件", exact: true }).click();
-  const entry = page.getByRole("dialog", { name: "导入硬件", exact: true });
-  await entry.getByRole("button", { name: "下载模板", exact: true }).click();
+  await page.getByRole("button", { name: "添加硬件", exact: true }).click();
+  const entry = page.getByRole("dialog", { name: "添加硬件", exact: true });
+  await entry.getByRole("button", { name: "CSV 模板", exact: true }).click();
   await expect(entry.getByRole("alert")).toContainText("模板保存失败");
   await expect(
-    entry.getByRole("button", { name: "下载模板", exact: true }),
+    entry.getByRole("button", { name: "CSV 模板", exact: true }),
   ).toBeEnabled();
   const downloading = page.waitForEvent("download");
-  await entry.getByRole("button", { name: "下载模板", exact: true }).click();
+  await entry.getByRole("button", { name: "CSV 模板", exact: true }).click();
   await downloading;
   await expect(entry.getByRole("alert")).toHaveCount(0);
   await expect(entry.getByRole("status")).toContainText("已发起下载");
   await entry.getByLabel("导入到分类").selectOption("light");
   await expect(entry.getByRole("status")).toHaveCount(0);
   const lightDownload = page.waitForEvent("download");
-  await entry.getByRole("button", { name: "下载模板", exact: true }).click();
+  await entry.getByRole("button", { name: "CSV 模板", exact: true }).click();
   expect((await lightDownload).suggestedFilename()).toBe(
     "照明光源导入模板.csv",
   );

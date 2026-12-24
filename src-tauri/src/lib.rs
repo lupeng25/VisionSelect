@@ -22,8 +22,7 @@ fn finish_startup(window: tauri::WebviewWindow, timing: tauri::State<'_, Arc<Sta
     timing.snapshot()
 }
 
-fn read_import_path(path: &str) -> Result<Value, String> {
-    use base64::Engine;
+fn import_bytes(path: &str) -> Result<Vec<u8>, String> {
     use std::io::Read;
     let path = std::path::Path::new(path);
     let extension = path
@@ -50,11 +49,57 @@ fn read_import_path(path: &str) -> Result<Value, String> {
     if bytes.len() as u64 > LIMIT {
         return Err("文件超过 32 MB 限制".into());
     }
+    Ok(bytes)
+}
+fn read_import_path(path: &str) -> Result<Value, String> {
+    use base64::Engine;
+    let bytes = import_bytes(path)?;
+    let path = std::path::Path::new(path);
     Ok(
-        serde_json::json!({"name":path.file_name().unwrap_or_default().to_string_lossy(),"content":base64::engine::general_purpose::STANDARD.encode(bytes)}),
+        serde_json::json!({"size":bytes.len(),"name":path.file_name().unwrap_or_default().to_string_lossy(),"content":base64::engine::general_purpose::STANDARD.encode(bytes)}),
     )
 }
 
+fn read_table_path(path: &str, mut payload: Value) -> Result<(Value, String, usize), String> {
+    use base64::Engine;
+    let bytes = import_bytes(path)?;
+    let size = bytes.len();
+    let mut encoding = "Excel".to_string();
+    if payload["format"] == "csv" {
+        let auto = payload["encoding"] == "auto";
+        let decoder =
+            if payload["encoding"] == "gb18030" || auto && std::str::from_utf8(&bytes).is_err() {
+                encoding_rs::GB18030
+            } else {
+                encoding_rs::UTF_8
+            };
+        encoding = decoder.name().into();
+        let text = decoder
+            .decode_without_bom_handling_and_without_replacement(&bytes)
+            .ok_or("所选编码无法读取文件，请切换编码")?;
+        payload["content"] = Value::String(text.into_owned());
+    } else {
+        payload["content"] = Value::String(base64::engine::general_purpose::STANDARD.encode(bytes))
+    }
+    Ok((payload, encoding, size))
+}
+#[tauri::command]
+async fn inspect_hardware_path(
+    state: tauri::State<'_, Arc<StoreState>>,
+    path: String,
+    payload: Value,
+) -> Result<Value, String> {
+    let store = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (payload, encoding, size) = read_table_path(&path, payload)?;
+        let mut result = store.dispatch("table_session", payload)?;
+        result["encoding"] = Value::String(encoding);
+        result["size"] = Value::from(size);
+        Ok(result)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
 #[tauri::command]
 async fn read_hardware_import_file(path: String) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || read_import_path(&path))
@@ -119,7 +164,26 @@ async fn export_hardware_template(
     .map_err(|e| e.to_string())?
 }
 
-fn write_document(_app: &tauri::AppHandle, path: &str, body: &str) -> Result<(), String> {
+#[tauri::command]
+async fn export_hardware_data(
+    app: tauri::AppHandle,
+    path: String,
+    body: Option<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let bytes = match body {
+            None => vision_core::hardware_template::workbook().map_err(|e| e.to_string())?,
+            Some(text) => text.into_bytes(),
+        };
+        write_bytes(&app, &path, &bytes)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+fn write_document(app: &tauri::AppHandle, path: &str, body: &str) -> Result<(), String> {
+    write_bytes(app, path, body.as_bytes())
+}
+fn write_bytes(_app: &tauri::AppHandle, path: &str, body: &[u8]) -> Result<(), String> {
     #[cfg(target_os = "android")]
     if path.starts_with("content://") {
         use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
@@ -130,7 +194,7 @@ fn write_document(_app: &tauri::AppHandle, path: &str, body: &str) -> Result<(),
             .fs()
             .open(uri, options)
             .map_err(|e| format!("无法打开保存文件：{e}"))?;
-        file.write_all(body.as_bytes())
+        file.write_all(body)
             .and_then(|_| file.flush())
             .map_err(|e| format!("写入文件失败：{e}"))?;
         return Ok(());
@@ -138,11 +202,11 @@ fn write_document(_app: &tauri::AppHandle, path: &str, body: &str) -> Result<(),
     write_export(path, body)
 }
 
-fn write_export(path: &str, body: &str) -> Result<(), String> {
+fn write_export(path: &str, body: impl AsRef<[u8]>) -> Result<(), String> {
     let target = std::path::Path::new(path);
     let parent = target.parent().ok_or("导出路径无效")?;
     let mut file = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
-    file.write_all(body.as_bytes()).map_err(|e| e.to_string())?;
+    file.write_all(body.as_ref()).map_err(|e| e.to_string())?;
     file.as_file().sync_all().map_err(|e| e.to_string())?;
     file.persist(target).map_err(|e| e.to_string())?;
     Ok(())
@@ -216,7 +280,9 @@ pub fn run() {
             finish_startup,
             export_file,
             export_hardware_template,
+            export_hardware_data,
             close_mobile_app,
+            inspect_hardware_path,
             read_hardware_import_file
         ])
         .run(tauri::generate_context!())
@@ -232,7 +298,7 @@ mod tests {
     }
 
     fn export_hardware_template(path: String, kind: Kind) -> Result<(), String> {
-        write_export(&path, &hardware_template_body(kind))
+        write_export(&path, hardware_template_body(kind))
     }
 
     #[test]
@@ -258,6 +324,38 @@ mod tests {
         );
     }
 
+    #[test]
+    fn native_table_path_decodes_utf8_gbk_and_excel() {
+        let dir = tempfile::tempdir().unwrap();
+        let csv = dir.path().join("测试.csv");
+        for (encoding, bytes) in [
+            ("UTF-8", "厂家,型号".as_bytes().to_vec()),
+            (
+                "gb18030",
+                encoding_rs::GB18030.encode("厂家,型号").0.to_vec(),
+            ),
+        ] {
+            std::fs::write(&csv, bytes).unwrap();
+            let (payload, label, _) = read_table_path(
+                csv.to_str().unwrap(),
+                serde_json::json!({"format":"csv","encoding":"auto"}),
+            )
+            .unwrap();
+            assert_eq!(label, encoding);
+            assert_eq!(payload["content"], "厂家,型号");
+        }
+        let path = dir.path().join("模板.xlsx");
+        std::fs::write(&path, vision_core::hardware_template::workbook().unwrap()).unwrap();
+        let (payload, _, _) = read_table_path(
+            path.to_str().unwrap(),
+            serde_json::json!({"format":"excel","kind":"lens","sheet":"成像镜头"}),
+        )
+        .unwrap();
+        assert_eq!(
+            vision_core::table_import::inspect(&payload).unwrap()["mapping"][0],
+            "model"
+        );
+    }
     #[test]
     fn dropped_import_file_preserves_bytes_and_rejects_invalid_inputs() {
         use base64::Engine;
