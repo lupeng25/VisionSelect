@@ -18,12 +18,22 @@ impl StoreService {
     pub fn new(writer: Store) -> Result<Self> {
         let directory = writer.directory.clone();
         let connection = Connection::open_with_flags(
-            directory.join("visionselect.sqlite"),
+            directory.join(if writer.split {
+                "custom.sqlite"
+            } else {
+                "visionselect.sqlite"
+            }),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
         )
         .map_err(db_error)?;
         projects::register_search(&connection)?;
+        if writer.split {
+            split::attach(&connection, &directory)?;
+            split::view(&connection)?;
+        }
         let reader = Store {
+            split: writer.split,
+            pending_catalog: None,
             connection,
             directory,
             indexes: Default::default(),
@@ -148,7 +158,7 @@ mod tests {
         let service = Arc::new(StoreService::new(Store::open(dir.path()).unwrap()).unwrap());
         let mut writer = service.writer.lock().unwrap();
         let tx = writer.connection.transaction().unwrap();
-        tx.execute("DELETE FROM hardware WHERE kind='camera'", [])
+        tx.execute("DELETE FROM official.records WHERE kind='camera'", [])
             .unwrap();
         let (send, recv) = mpsc::channel();
         let other = service.clone();

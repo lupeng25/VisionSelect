@@ -12,9 +12,9 @@ const COOLENS_SOURCE: &str = "https://www.coolens.cn/upfile/2025070753032153.pdf
 
 static MVOTEM_LIGHT_SOURCES: LazyLock<HashMap<String, [String; 3]>> = LazyLock::new(|| {
     let mut sources = HashMap::new();
-    let mut reader = csv::Reader::from_reader(
-        include_str!("../../../resources/data/mvotem_light_sources_20260928.csv").as_bytes(),
-    );
+    let mut reader = csv::Reader::from_reader(crate::catalog_pack::legacy_source(
+        "mvotem_light_sources_20260928.csv",
+    ));
     for row in reader.records() {
         let row = row.expect("内置慕藤光光源来源表必须是有效 CSV");
         sources.insert(
@@ -27,9 +27,9 @@ static MVOTEM_LIGHT_SOURCES: LazyLock<HashMap<String, [String; 3]>> = LazyLock::
 
 static COOLENS_SERIES_SOURCES: LazyLock<HashMap<String, [String; 2]>> = LazyLock::new(|| {
     let mut sources = HashMap::new();
-    let mut reader = csv::Reader::from_reader(
-        include_str!("../../../resources/data/coolens_lens_series_sources_20260928.csv").as_bytes(),
-    );
+    let mut reader = csv::Reader::from_reader(crate::catalog_pack::legacy_source(
+        "coolens_lens_series_sources_20260928.csv",
+    ));
     for row in reader.records() {
         let row = row.expect("内置视清系列来源表必须是有效 CSV");
         sources.insert(row[0].to_owned(), [row[1].to_owned(), row[2].to_owned()]);
@@ -39,9 +39,9 @@ static COOLENS_SERIES_SOURCES: LazyLock<HashMap<String, [String; 2]>> = LazyLock
 
 static DAHENG_CAMERA_SOURCES: LazyLock<HashMap<String, [String; 2]>> = LazyLock::new(|| {
     let mut sources = HashMap::new();
-    let mut reader = csv::Reader::from_reader(
-        include_str!("../../../resources/data/daheng_camera_sources_20260928.csv").as_bytes(),
-    );
+    let mut reader = csv::Reader::from_reader(crate::catalog_pack::legacy_source(
+        "daheng_camera_sources_20260928.csv",
+    ));
     for row in reader.records() {
         let row = row.expect("内置大恒相机来源表必须是有效 CSV");
         sources.insert(row[0].to_owned(), [row[1].to_owned(), row[2].to_owned()]);
@@ -60,10 +60,9 @@ struct DahengDbVerification {
 static DAHENG_DB_VERIFICATIONS: LazyLock<HashMap<String, DahengDbVerification>> =
     LazyLock::new(|| {
         let mut values = HashMap::new();
-        let mut reader = csv::Reader::from_reader(
-            include_str!("../../../resources/data/daheng_legacy_db_verified_20260928.csv")
-                .as_bytes(),
-        );
+        let mut reader = csv::Reader::from_reader(crate::catalog_pack::legacy_source(
+            "daheng_legacy_db_verified_20260928.csv",
+        ));
         for row in reader.records() {
             let row = row.expect("内置大恒 dB 核对表必须是有效 CSV");
             values.insert(
@@ -82,9 +81,9 @@ static DAHENG_DB_VERIFICATIONS: LazyLock<HashMap<String, DahengDbVerification>> 
 
 static HIKROBOT_CAMERA_SOURCES: LazyLock<HashMap<String, [String; 4]>> = LazyLock::new(|| {
     let mut sources = HashMap::new();
-    let mut reader = csv::Reader::from_reader(
-        include_str!("../../../resources/data/hikrobot_camera_sources_20260928.csv").as_bytes(),
-    );
+    let mut reader = csv::Reader::from_reader(crate::catalog_pack::legacy_source(
+        "hikrobot_camera_sources_20260928.csv",
+    ));
     for row in reader.records() {
         let row = row.expect("内置海康相机来源表必须是有效 CSV");
         sources.insert(
@@ -102,9 +101,9 @@ static HIKROBOT_CAMERA_SOURCES: LazyLock<HashMap<String, [String; 4]>> = LazyLoc
 
 static HIKROBOT_LENS_SOURCES: LazyLock<HashMap<String, [String; 4]>> = LazyLock::new(|| {
     let mut sources = HashMap::new();
-    let mut reader = csv::Reader::from_reader(
-        include_str!("../../../resources/data/hikrobot_lens_sources_20260928.csv").as_bytes(),
-    );
+    let mut reader = csv::Reader::from_reader(crate::catalog_pack::legacy_source(
+        "hikrobot_lens_sources_20260928.csv",
+    ));
     for row in reader.records() {
         let row = row.expect("内置海康镜头来源表必须是有效 CSV");
         sources.insert(
@@ -122,9 +121,9 @@ static HIKROBOT_LENS_SOURCES: LazyLock<HashMap<String, [String; 4]>> = LazyLock:
 
 static HIKROBOT_3D_SOURCES: LazyLock<HashMap<String, [String; 4]>> = LazyLock::new(|| {
     let mut sources = HashMap::new();
-    let mut reader = csv::Reader::from_reader(
-        include_str!("../../../resources/data/hikrobot_3d_sources_20260928.csv").as_bytes(),
-    );
+    let mut reader = csv::Reader::from_reader(crate::catalog_pack::legacy_source(
+        "hikrobot_3d_sources_20260928.csv",
+    ));
     for row in reader.records() {
         let row = row.expect("内置海康 3D 来源表必须是有效 CSV");
         sources.insert(
@@ -142,10 +141,9 @@ static HIKROBOT_3D_SOURCES: LazyLock<HashMap<String, [String; 4]>> = LazyLock::n
 
 static SINCEVISION_SOURCES: LazyLock<HashMap<String, [String; 3]>> = LazyLock::new(|| {
     let mut sources = HashMap::new();
-    let mut reader = csv::Reader::from_reader(
-        include_str!("../../../resources/data/sincevision_source_verification_20260928.csv")
-            .as_bytes(),
-    );
+    let mut reader = csv::Reader::from_reader(crate::catalog_pack::legacy_source(
+        "sincevision_source_verification_20260928.csv",
+    ));
     for row in reader.records() {
         let row = row.expect("内置深视 3D 来源核对表必须是有效 CSV");
         sources.insert(
@@ -158,7 +156,7 @@ static SINCEVISION_SOURCES: LazyLock<HashMap<String, [String; 3]>> = LazyLock::n
 
 /// 修正已核实的内置旧记录，并隔离同批次的未核实字段；保留原文件和方案快照。
 pub fn apply(item: &mut Hardware) -> bool {
-    if item.origin != "内置资料" {
+    if item.origin != "内置资料" || item.specs.contains_key("catalogRevision") {
         return false;
     }
     let corrected = match item.kind {

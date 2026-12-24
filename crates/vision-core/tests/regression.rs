@@ -394,7 +394,11 @@ fn hardware_import_previews_backs_up_then_commits_once() {
     let count: i64 = backup
         .query_row("SELECT COUNT(*) FROM hardware", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(count, 7346);
+    assert_eq!(count, 0, "首次导入前用户库为空，备份不重复复制官方资料");
+    assert_eq!(
+        store.dispatch("catalog_status", json!({})).unwrap()["count"],
+        7346
+    );
     assert_eq!(store.dispatch("catalog", query).unwrap()["total"], 1);
     assert!(
         store

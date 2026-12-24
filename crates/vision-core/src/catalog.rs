@@ -91,6 +91,14 @@ pub fn parse_three_d(content: &str, origin: &str) -> Result<Vec<Hardware>> {
     }
     Ok(items)
 }
+fn raw(name: &str) -> Result<String> {
+    std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../resources/data")
+            .join(name),
+    )
+    .map_err(|e| format!("{name} 加载失败 {e}"))
+}
 type BatchLoader = fn() -> Result<Vec<Hardware>>;
 pub(crate) const BATCHES: &[(&str, BatchLoader)] = &[
     ("builtin_canrill_lenses_20260928", canrill_lenses),
@@ -106,48 +114,21 @@ pub(crate) const BATCHES: &[(&str, BatchLoader)] = &[
 fn catalog_20261223() -> Result<Vec<Hardware>> {
     let mut items = Vec::new();
     for (kind, csv) in [
-        (
-            Kind::Camera,
-            include_str!("../../../resources/data/cameras_20261223.csv"),
-        ),
-        (
-            Kind::Lens,
-            include_str!("../../../resources/data/lenses_20261223.csv"),
-        ),
-        (
-            Kind::Light,
-            include_str!("../../../resources/data/lights_20261223.csv"),
-        ),
+        (Kind::Camera, &raw("cameras_20261223.csv")?),
+        (Kind::Lens, &raw("lenses_20261223.csv")?),
+        (Kind::Light, &raw("lights_20261223.csv")?),
     ] {
         items.extend(parse_csv(kind, csv, "内置资料")?);
     }
-    items.extend(parse_three_d(
-        include_str!("../../../resources/data/three_d_20261223.json"),
-        "内置资料",
-    )?);
+    items.extend(parse_three_d(&raw("three_d_20261223.json")?, "内置资料")?);
     Ok(items)
 }
 
 pub fn built_in() -> Result<Vec<Hardware>> {
-    let mut items = parse_csv(
-        Kind::Camera,
-        include_str!("../../../resources/data/cameras.csv"),
-        "内置资料",
-    )?;
-    items.extend(parse_csv(
-        Kind::Lens,
-        include_str!("../../../resources/data/lenses.csv"),
-        "内置资料",
-    )?);
-    items.extend(parse_csv(
-        Kind::Light,
-        include_str!("../../../resources/data/lights.csv"),
-        "内置资料",
-    )?);
-    items.extend(parse_three_d(
-        include_str!("../../../resources/data/three_d_cameras.json"),
-        "内置资料",
-    )?);
+    let mut items = parse_csv(Kind::Camera, &raw("cameras.csv")?, "内置资料")?;
+    items.extend(parse_csv(Kind::Lens, &raw("lenses.csv")?, "内置资料")?);
+    items.extend(parse_csv(Kind::Light, &raw("lights.csv")?, "内置资料")?);
+    items.extend(parse_three_d(&raw("three_d_cameras.json")?, "内置资料")?);
     for (_, load) in BATCHES {
         items.extend(load()?);
     }
@@ -160,7 +141,7 @@ pub fn built_in() -> Result<Vec<Hardware>> {
 pub fn verified_cameras() -> Result<Vec<Hardware>> {
     parse_csv(
         Kind::Camera,
-        include_str!("../../../resources/data/verified_cameras_20260928.csv"),
+        &raw("verified_cameras_20260928.csv")?,
         "内置资料",
     )
 }
@@ -168,7 +149,7 @@ pub fn verified_cameras() -> Result<Vec<Hardware>> {
 pub fn hikrobot_cameras() -> Result<Vec<Hardware>> {
     parse_csv(
         Kind::Camera,
-        include_str!("../../../resources/data/hikrobot_cameras_20260928.csv"),
+        &raw("hikrobot_cameras_20260928.csv")?,
         "内置资料",
     )
 }
@@ -176,37 +157,22 @@ pub fn hikrobot_cameras() -> Result<Vec<Hardware>> {
 pub fn daheng_cameras() -> Result<Vec<Hardware>> {
     parse_csv(
         Kind::Camera,
-        include_str!("../../../resources/data/daheng_cameras_20260928.csv"),
+        &raw("daheng_cameras_20260928.csv")?,
         "内置资料",
     )
 }
 
 pub fn verified_three_d() -> Result<Vec<Hardware>> {
-    parse_three_d(
-        include_str!("../../../resources/data/verified_three_d_20260928.json"),
-        "内置资料",
-    )
+    parse_three_d(&raw("verified_three_d_20260928.json")?, "内置资料")
 }
 pub fn canrill_lenses() -> Result<Vec<Hardware>> {
-    parse_csv(
-        Kind::Lens,
-        include_str!("../../../resources/data/canrill_lenses.csv"),
-        "内置资料",
-    )
+    parse_csv(Kind::Lens, &raw("canrill_lenses.csv")?, "内置资料")
 }
 pub fn mvotem_lenses() -> Result<Vec<Hardware>> {
-    parse_csv(
-        Kind::Lens,
-        include_str!("../../../resources/data/mvotem_lenses.csv"),
-        "内置资料",
-    )
+    parse_csv(Kind::Lens, &raw("mvotem_lenses.csv")?, "内置资料")
 }
 pub fn guiguang_lenses() -> Result<Vec<Hardware>> {
-    parse_csv(
-        Kind::Lens,
-        include_str!("../../../resources/data/guiguang_lenses.csv"),
-        "内置资料",
-    )
+    parse_csv(Kind::Lens, &raw("guiguang_lenses.csv")?, "内置资料")
 }
 pub fn parse_legacy_database(bytes: &[u8]) -> Result<Vec<Hardware>> {
     parse_legacy_database_in(bytes, &std::env::temp_dir())

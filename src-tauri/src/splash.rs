@@ -76,7 +76,7 @@ pub fn start(directory: Option<std::path::PathBuf>) -> mpsc::Sender<()> {
         .spawn(move || {
             // 复用已有数据库时，快速启动无需额外创建、绘制和关闭一个窗口。
             // 等待只发生在提示线程；主窗口、WebView2 和数据库照常并发启动。
-            if directory.is_some_and(|path| path.join("visionselect.sqlite").is_file())
+            if directory.is_some_and(|path| path.join("custom.sqlite").is_file())
                 && !matches!(
                     receiver.recv_timeout(Duration::from_millis(500)),
                     Err(mpsc::RecvTimeoutError::Timeout)

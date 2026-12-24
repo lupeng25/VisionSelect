@@ -4,18 +4,14 @@ fn main() {
         println!("cargo:rustc-link-arg=-Wl,-z,max-page-size=16384");
         println!("cargo:rustc-link-arg=-Wl,-z,common-page-size=16384");
     }
-    println!("cargo:rustc-check-cfg=cfg(bundled_seed)");
-    // 仅在 Windows 本机构建 Windows 桌面发行版时生成，避免增大移动端安装包。
-    #[cfg(windows)]
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
-        && std::env::var("PROFILE").as_deref() == Ok("release")
-    {
-        println!("cargo:rerun-if-changed=../resources/data");
-        let path = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap())
-            .join("builtin.sqlite.gz");
-        let bytes = vision_core::store::Store::compressed_seed().expect("生成内置产品库失败");
-        std::fs::write(path, bytes).expect("写入内置产品库失败");
-        println!("cargo:rustc-cfg=bundled_seed");
-    }
+    println!("cargo:rerun-if-changed=../resources/data");
+    println!("cargo:rerun-if-changed=../crates/vision-core/data");
+    let path = std::path::Path::new("data/catalog.sqlite");
+    vision_core::catalog_pack::publish(
+        path,
+        vision_core::catalog_pack::INITIAL_VERSION,
+        vision_core::catalog::built_in().expect("读取官方资料失败"),
+    )
+    .expect("生成独立资料包失败");
     tauri_build::build();
 }

@@ -6,6 +6,7 @@ mod history;
 mod imports;
 mod projects;
 mod service;
+mod split;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 pub use service::StoreService;
@@ -15,6 +16,8 @@ use std::{
 };
 
 pub struct Store {
+    split: bool,
+    pending_catalog: Option<crate::catalog_pack::Package>,
     connection: Connection,
     directory: PathBuf,
     indexes: std::collections::HashMap<Kind, catalog_index::CatalogIndex>,
@@ -22,7 +25,26 @@ pub struct Store {
     pending_import: Option<(String, std::sync::Arc<Vec<Hardware>>, i64)>,
 }
 impl Store {
+    /// 开发 API 和核心库入口，桌面端用 open_catalog 传入安装资源。
     pub fn open(directory: &Path) -> Result<Self> {
+        let package = if let Some(path) = std::env::var_os("VISIONSELECT_CATALOG") {
+            PathBuf::from(path)
+        } else {
+            let path = directory.join("data/catalog.sqlite");
+            if !path.is_file() && !directory.join("custom.sqlite").is_file() {
+                crate::catalog_pack::publish(
+                    &path,
+                    crate::catalog_pack::INITIAL_VERSION,
+                    catalog::built_in()?,
+                )?;
+            }
+            path
+        };
+        Self::open_catalog(directory, &package)
+    }
+    /// 仅用于旧格式兼容测试，应用不再创建单库。
+    #[doc(hidden)]
+    pub fn open_legacy(directory: &Path) -> Result<Self> {
         #[cfg(windows)]
         {
             Self::open_with_seed(directory, None)
@@ -62,6 +84,8 @@ impl Store {
             .map_err(db_error)?;
         Self::migrate(&mut connection, version)?;
         Ok(Self {
+            split: false,
+            pending_catalog: None,
             connection,
             directory: directory.to_path_buf(),
             indexes: Default::default(),
@@ -291,6 +315,8 @@ impl Store {
                 result["saved_at"] = json!(saved);
                 Ok(result)
             }
+            "catalog_status" | "catalog_cancel" | "catalog_preview" | "catalog_install"
+            | "catalog_rollback" => self.manage_catalog(operation, &payload),
             "list_backups" => self.backups(),
             "restore_backup" => self.restore(&payload),
             "prune_backups" => self.prune(&payload),
@@ -381,10 +407,21 @@ impl Store {
         Ok(saved)
     }
     fn data_version(&self) -> Result<i64> {
-        self.connection
-            .query_row("PRAGMA data_version", [], |r| r.get(0))
-            .map_err(|e| e.to_string())
+        hardware_version(&self.connection, self.split)
     }
+}
+// 读连接分别观察两个硬件库的提交，切换官方版本无需改动用户库。
+fn hardware_version(db: &Connection, split: bool) -> Result<i64> {
+    let user: i64 = db
+        .query_row("PRAGMA main.data_version", [], |r| r.get(0))
+        .map_err(db_error)?;
+    if !split {
+        return Ok(user);
+    }
+    let official: i64 = db
+        .query_row("PRAGMA official.data_version", [], |r| r.get(0))
+        .map_err(db_error)?;
+    Ok((user << 32) | (official & 0xffff_ffff))
 }
 fn db_error(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -396,7 +433,7 @@ fn upsert(connection: &Connection, item: &Hardware) -> Result<()> {
         &serde_json::to_string(item).map_err(db_error)?,
     )
 }
-const WRITE_HARDWARE: &str = "INSERT INTO hardware(id,kind,manufacturer,model,document) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET manufacturer=excluded.manufacturer,model=excluded.model,document=excluded.document";
+const WRITE_HARDWARE: &str = "INSERT INTO main.hardware(id,kind,manufacturer,model,document) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET manufacturer=excluded.manufacturer,model=excluded.model,document=excluded.document";
 fn write_hardware(connection: &Connection, item: &Hardware, doc: &str) -> Result<()> {
     connection
         .prepare_cached(WRITE_HARDWARE)

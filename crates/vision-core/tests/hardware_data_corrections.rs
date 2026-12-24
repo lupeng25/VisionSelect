@@ -136,7 +136,7 @@ fn lens_correction_and_old_database_query_preserve_raw_and_user_records() {
     assert_eq!(imported.number("telecentricity_deg"), Some(0.1));
 
     let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(dir.path()).unwrap();
+    let mut store = Store::open_legacy(dir.path()).unwrap();
     let connection = rusqlite::Connection::open(dir.path().join("visionselect.sqlite")).unwrap();
     let original_document = serde_json::to_string(&raw).unwrap();
     connection

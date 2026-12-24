@@ -80,7 +80,7 @@ fn guiguang_catalog_keeps_conditional_dof_out_of_the_general_check() {
 #[test]
 fn new_lenses_reach_existing_library_without_overwriting_a_user_record() {
     let directory = tempfile::tempdir().unwrap();
-    Store::open(directory.path()).unwrap();
+    Store::open_legacy(directory.path()).unwrap();
     let database = directory.path().join("visionselect.sqlite");
     let connection = rusqlite::Connection::open(&database).unwrap();
     connection
@@ -172,7 +172,7 @@ fn new_lenses_reach_existing_library_without_overwriting_a_user_record() {
         .unwrap();
     drop(connection);
 
-    let mut store = Store::open(directory.path()).unwrap();
+    let mut store = Store::open_legacy(directory.path()).unwrap();
     assert_eq!(
         store.dispatch("bootstrap", json!({})).unwrap()["counts"]["lens"],
         2736

@@ -58,7 +58,7 @@ fn december_catalog_has_unique_ids_sources_and_selectable_specs() {
 #[test]
 fn december_upgrade_preserves_custom_camera_and_fills_missing_models_once() {
     let directory = tempfile::tempdir().unwrap();
-    Store::open(directory.path()).unwrap();
+    Store::open_legacy(directory.path()).unwrap();
     let db = rusqlite::Connection::open(directory.path().join("visionselect.sqlite")).unwrap();
     db.execute(
         "DELETE FROM metadata WHERE key='builtin_catalog_20261223'",
@@ -96,7 +96,7 @@ fn december_upgrade_preserves_custom_camera_and_fills_missing_models_once() {
     .unwrap();
     drop(db);
     for _ in 0..2 {
-        let mut store = Store::open(directory.path()).unwrap();
+        let mut store = Store::open_legacy(directory.path()).unwrap();
         let counts = store
             .dispatch("bootstrap", json!({"compact":true}))
             .unwrap();
@@ -335,7 +335,7 @@ fn mvotem_light_sources_are_available_in_fresh_and_existing_libraries() {
     }));
 
     let directory = tempfile::tempdir().unwrap();
-    Store::open(directory.path()).unwrap();
+    Store::open_legacy(directory.path()).unwrap();
     let database =
         rusqlite::Connection::open(directory.path().join("visionselect.sqlite")).unwrap();
     let id = lights[0].id.clone();
@@ -356,7 +356,7 @@ fn mvotem_light_sources_are_available_in_fresh_and_existing_libraries() {
         )
         .unwrap();
     drop(database);
-    let mut store = Store::open(directory.path()).unwrap();
+    let mut store = Store::open_legacy(directory.path()).unwrap();
     let result = store
         .dispatch("catalog", json!({"kind":"light","search":lights[0].model}))
         .unwrap();
@@ -372,7 +372,7 @@ fn mvotem_light_sources_are_available_in_fresh_and_existing_libraries() {
 #[test]
 fn older_verified_coe_record_receives_product_status_without_rewriting_database() {
     let directory = tempfile::tempdir().unwrap();
-    Store::open(directory.path()).unwrap();
+    Store::open_legacy(directory.path()).unwrap();
     let database =
         rusqlite::Connection::open(directory.path().join("visionselect.sqlite")).unwrap();
     let id = "camera:coe:coe-013-m-usb-040-ir-c";
@@ -394,7 +394,7 @@ fn older_verified_coe_record_receives_product_status_without_rewriting_database(
         .unwrap();
     drop(database);
 
-    let mut store = Store::open(directory.path()).unwrap();
+    let mut store = Store::open_legacy(directory.path()).unwrap();
     let result = store
         .dispatch(
             "catalog",
@@ -415,7 +415,7 @@ fn older_verified_coe_record_receives_product_status_without_rewriting_database(
 #[test]
 fn verified_batch_migrates_old_library_without_overwriting_user_model() {
     let directory = tempfile::tempdir().unwrap();
-    Store::open(directory.path()).unwrap();
+    Store::open_legacy(directory.path()).unwrap();
     let db = rusqlite::Connection::open(directory.path().join("visionselect.sqlite")).unwrap();
     for item in catalog::verified_cameras()
         .unwrap()
@@ -494,7 +494,7 @@ fn verified_batch_migrates_old_library_without_overwriting_user_model() {
     .unwrap();
     drop(db);
 
-    let mut store = Store::open(directory.path()).unwrap();
+    let mut store = Store::open_legacy(directory.path()).unwrap();
     let counts = store.dispatch("bootstrap", json!({})).unwrap();
     assert_eq!(counts["counts"]["camera"], 2123);
     assert_eq!(counts["counts"]["three_d"], 294);

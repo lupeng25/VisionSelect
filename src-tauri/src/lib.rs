@@ -251,6 +251,14 @@ pub fn run() {
                 .setup(|app, _| {
                     let state = app.state::<Arc<StoreState>>().inner().clone();
                     let timing = app.state::<Arc<Startup>>().inner().clone();
+                    #[cfg(not(target_os = "android"))]
+                    let package = app
+                        .path()
+                        .resource_dir()
+                        .map(|dir| dir.join("data/catalog.sqlite"))
+                        .map_err(|e| e.to_string());
+                    #[cfg(target_os = "android")]
+                    let assets = app.clone();
                     let directory = match std::env::var_os("VISIONSELECT_DATA_DIR") {
                         Some(path) => Ok(std::path::PathBuf::from(path)),
                         None => app.path().app_data_dir().map_err(|e| e.to_string()),
@@ -260,14 +268,34 @@ pub fn run() {
                     tauri::async_runtime::spawn_blocking(move || {
                         state.initialize(|| {
                             let path = directory?;
-                            #[cfg(bundled_seed)]
+                            #[cfg(not(target_os = "android"))]
                             {
-                                const SEED: &[u8] =
-                                    include_bytes!(concat!(env!("OUT_DIR"), "/builtin.sqlite.gz"));
-                                Store::open_with_seed(&path, Some(SEED))
+                                let package = package?;
+                                vision_core::catalog_pack::set_legacy_package(&package);
+                                Store::open_catalog(&path, &package)
                             }
-                            #[cfg(not(bundled_seed))]
-                            Store::open(&path)
+                            #[cfg(target_os = "android")]
+                            {
+                                use tauri_plugin_fs::FsExt;
+                                let package = path.join("data/catalog.sqlite");
+                                if !package.exists() {
+                                    std::fs::create_dir_all(path.join("data"))
+                                        .map_err(|e| e.to_string())?;
+                                    let bytes = assets
+                                        .fs()
+                                        .read(
+                                            assets
+                                                .path()
+                                                .resource_dir()
+                                                .map_err(|e| e.to_string())?
+                                                .join("data/catalog.sqlite"),
+                                        )
+                                        .map_err(|e| e.to_string())?;
+                                    std::fs::write(&package, bytes).map_err(|e| e.to_string())?;
+                                }
+                                vision_core::catalog_pack::set_legacy_package(&package);
+                                Store::open_catalog(&path, &package)
+                            }
                         });
                         timing.mark(&timing.database);
                     });

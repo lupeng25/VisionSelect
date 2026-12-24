@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "catalog:build": "cargo run --locked -p vision-core --example catalog_pack --",
     "dev:api": "cargo run -p vision-server",
     "build": "tsc -b && vite build",
     "test": "vitest run",

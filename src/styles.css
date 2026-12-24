@@ -715,7 +715,7 @@ strong {
   display: inline-block;
 }
 .workspace-intro p,
-.page-title p {
+.page-title > div > p {
   font-size: 13px;
   color: var(--muted);
   line-height: 1.7;
@@ -3618,4 +3618,12 @@ select {
   .project-pagination span {
     width: 100%;
   }
+}
+
+.catalog-update-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }

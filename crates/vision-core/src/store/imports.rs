@@ -295,9 +295,7 @@ impl Store {
             .connection
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
-        let current: i64 = tx
-            .query_row("PRAGMA data_version", [], |r| r.get(0))
-            .map_err(|e| e.to_string())?;
+        let current = hardware_version(&tx, self.split)?;
         if *version != current {
             return Err("资料库已更新，请重新预览".into());
         }

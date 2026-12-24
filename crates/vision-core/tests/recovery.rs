@@ -49,7 +49,7 @@ fn restore_prune_and_concurrent_preview_do_not_lose_data() {
         backups[0]["name"]
             .as_str()
             .unwrap()
-            .starts_with("恢复前备份")
+            .starts_with("backups/恢复前备份")
     );
     assert!(
         a.dispatch("prune_backups", json!({"keep":1,"names":[]}))

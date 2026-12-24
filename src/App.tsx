@@ -48,6 +48,7 @@ import {
   type Kind,
   type Project,
 } from "./types";
+import { CatalogUpdate } from "./components/CatalogUpdate";
 import { HardwareLibrary } from "./components/HardwareLibrary";
 import { Workbench } from "./components/Workbench";
 import { Calculator2D } from "./components/Calculator2D";
@@ -132,6 +133,7 @@ export default function App({
   const requestDelay = useRef(0);
   const { captureInput, takeDelay } = useInputDelay();
   const appearance = useTheme();
+  const [catalogEpoch, setCatalogEpoch] = useState(0);
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
   const [project, setProject] = useState<Project | null>(null);
   const currentId = useRef(project?.id);
@@ -863,12 +865,22 @@ export default function App({
                 <h1>硬件资料库</h1>
                 <p>从真实规格出发，为你的方案找到合适的设备。</p>
               </div>
-              <span className="data-badge">
-                <Database size={15} />
-                {format(total, 0)} 条资料
-              </span>
+              <div className="catalog-update-actions">
+                <span className="data-badge">
+                  <Database size={15} />
+                  {format(total, 0)} 条资料
+                </span>
+                <CatalogUpdate
+                  onChanged={(message) => {
+                    setCatalogEpoch((v) => v + 1);
+                    notify(message);
+                    void refresh().catch((e) => notify(String(e), true));
+                  }}
+                />
+              </div>
             </div>
             <HardwareLibrary
+              key={catalogEpoch}
               initialKind="camera"
               onChoose={choose}
               onNotice={notify}
@@ -1135,7 +1147,7 @@ export default function App({
             <h3>本地数据目录</h3>
             <code>{bootstrap.data_directory}</code>
             <p>
-              原始硬件数据保持不变。导入旧库或新资料时先预览合并，并在提交前自动备份。
+              官方资料、自定义硬件和工程方案分库存储。官方资料可单独更新和回滚，导入用户硬件前会自动备份。
             </p>
           </div>
         </Modal>

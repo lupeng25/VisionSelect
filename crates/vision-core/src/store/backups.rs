@@ -7,7 +7,13 @@ fn err(e: impl std::fmt::Display) -> String {
 
 impl Store {
     pub(super) fn snapshot(&self, prefix: &str) -> Result<PathBuf> {
-        let path = self.directory.join(format!(
+        let root = if self.split {
+            self.directory.join("backups")
+        } else {
+            self.directory.clone()
+        };
+        std::fs::create_dir_all(&root).map_err(err)?;
+        let path = root.join(format!(
             "{prefix}-{}.sqlite",
             Utc::now().format("%Y%m%d-%H%M%S-%f")
         ));
@@ -16,6 +22,35 @@ impl Store {
         Ok(path)
     }
     fn write_snapshot(&self, path: &Path, memory_limit: u64) -> Result<()> {
+        if self.split {
+            let file = tempfile::NamedTempFile::new_in(&self.directory).map_err(err)?;
+            self.connection
+                .execute(
+                    "ATTACH ?1 AS snapshot",
+                    [file.path().to_string_lossy().as_ref()],
+                )
+                .map_err(err)?;
+            let result = (|| -> Result<()> {
+                let tx = self.connection.unchecked_transaction().map_err(err)?;
+                tx.execute_batch(
+                    "CREATE TABLE snapshot.hardware AS SELECT * FROM main.hardware;
+                    CREATE TABLE snapshot.projects AS SELECT * FROM plans.projects;
+                    CREATE TABLE snapshot.hardware_batches AS SELECT * FROM main.hardware_batches;
+                    CREATE TABLE snapshot.hardware_changes AS SELECT * FROM main.hardware_changes;
+                    CREATE TABLE snapshot.metadata AS SELECT * FROM main.metadata;
+                    PRAGMA snapshot.user_version=2;",
+                )
+                .map_err(err)?;
+                tx.commit().map_err(err)
+            })();
+            self.connection
+                .execute_batch("DETACH snapshot")
+                .map_err(err)?;
+            result?;
+            file.as_file().sync_all().map_err(err)?;
+            file.persist_noclobber(path).map_err(err)?;
+            return Ok(());
+        }
         use std::io::Write;
         // 小库先在内存整理 WAL 一致快照，再顺序写盘。避免逐页写新文件的开销。
         // 大库及移动端仍走 SQLite 磁盘路径，限制额外内存。
@@ -52,26 +87,36 @@ impl Store {
     }
     fn files(&self) -> Result<Vec<(String, String, u64)>> {
         let mut files = vec![];
-        for entry in std::fs::read_dir(&self.directory).map_err(err)? {
-            let entry = entry.map_err(err)?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if !entry.file_type().map_err(err)?.is_file() {
-                continue;
-            }
-            let Some((prefix, suffix)) = name.split_once('-') else {
-                continue;
-            };
-            if !matches!(prefix, "导入前备份" | "恢复前备份") {
-                continue;
-            }
-            if let Some(stamp) = suffix.strip_suffix(".sqlite")
-                && chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S-%f").is_ok()
-            {
-                files.push((
-                    stamp.to_owned(),
-                    name.clone(),
-                    entry.metadata().map_err(err)?.len(),
-                ));
+        let mut roots = vec![self.directory.clone()];
+        if self.split && self.directory.join("backups").is_dir() {
+            roots.push(self.directory.join("backups"));
+        }
+        for root in roots {
+            for entry in std::fs::read_dir(&root).map_err(err)? {
+                let entry = entry.map_err(err)?;
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if !entry.file_type().map_err(err)?.is_file() {
+                    continue;
+                }
+                let Some((prefix, suffix)) = name.split_once('-') else {
+                    continue;
+                };
+                if !matches!(prefix, "导入前备份" | "恢复前备份") {
+                    continue;
+                }
+                if let Some(stamp) = suffix.strip_suffix(".sqlite")
+                    && chrono::NaiveDateTime::parse_from_str(stamp, "%Y%m%d-%H%M%S-%f").is_ok()
+                {
+                    files.push((
+                        stamp.to_owned(),
+                        if root == self.directory {
+                            name.clone()
+                        } else {
+                            format!("backups/{name}")
+                        },
+                        entry.metadata().map_err(err)?.len(),
+                    ));
+                }
             }
         }
         files.sort_unstable_by(|a, b| b.cmp(a));
@@ -118,23 +163,34 @@ impl Store {
         let schema: i64 = db
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(err)?;
-        if check != "ok" || schema != 1 {
+        if check != "ok" || !(schema == 1 || (self.split && schema == 2)) {
             return Err("备份完整性检查失败或版本不匹配".into());
         }
         let version = self.data_version()?;
+        let plans_version = if self.split {
+            Some(
+                self.connection
+                    .query_row("PRAGMA plans.data_version", [], |r| r.get::<_, i64>(0))
+                    .map_err(err)?,
+            )
+        } else {
+            None
+        };
         let backup = self.snapshot("恢复前备份")?;
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(err)?;
-        if tx
-            .query_row("PRAGMA data_version", [], |r| r.get::<_, i64>(0))
-            .map_err(err)?
-            != version
+        if hardware_version(&tx, self.split)? != version
+            || (self.split
+                && Some(
+                    tx.query_row("PRAGMA plans.data_version", [], |r| r.get::<_, i64>(0))
+                        .map_err(err)?,
+                ) != plans_version)
         {
             return Err("数据库已变化，请重试".into());
         }
-        tx.execute_batch("DELETE FROM hardware_batches;DELETE FROM hardware_changes;DELETE FROM hardware; DELETE FROM projects; DELETE FROM metadata;")
+        tx.execute_batch("DELETE FROM hardware_batches;DELETE FROM hardware_changes;DELETE FROM main.hardware; DELETE FROM projects; DELETE FROM metadata;")
             .map_err(err)?;
         let mut hardware = db
             .prepare("SELECT id,kind,document FROM hardware")
@@ -150,14 +206,16 @@ impl Store {
             {
                 return Err("备份设备标识不一致".into());
             }
-            upsert(&tx, &h)?;
+            if !self.split || h.origin != "内置资料" {
+                upsert(&tx, &h)?;
+            }
             count += 1;
         }
-        if count == 0 {
+        if count == 0 && schema == 1 {
             return Err("备份中没有硬件".into());
         }
         let mut projects = db
-            .prepare("SELECT id,document FROM projects")
+            .prepare("SELECT id,document,updated_at FROM projects")
             .map_err(err)?;
         let mut rows = projects.query([]).map_err(err)?;
         while let Some(row) = rows.next().map_err(err)? {
@@ -169,7 +227,7 @@ impl Store {
             }
             tx.execute(
                 "INSERT INTO projects VALUES(?1,?2,?3,?4)",
-                params![p.id, p.name, doc, Utc::now().to_rfc3339()],
+                params![p.id, p.name, doc, row.get::<_, String>(2).map_err(err)?],
             )
             .map_err(err)?;
         }
@@ -230,7 +288,7 @@ mod tests {
     #[test]
     fn both_snapshot_paths_include_committed_wal_and_never_replace_existing_files() {
         let dir = tempfile::tempdir().unwrap();
-        let mut store = Store::open(dir.path()).unwrap();
+        let mut store = Store::open_legacy(dir.path()).unwrap();
         let project = Project::default();
         store.save(&project).unwrap();
         for limit in [0, 16 * 1024 * 1024] {

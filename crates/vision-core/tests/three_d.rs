@@ -144,7 +144,7 @@ fn existing_database_and_saved_reference_use_corrections_without_rewriting_snaps
     });
     let original_document = serde_json::to_string(p.hardware[3].as_ref().unwrap()).unwrap();
     {
-        let mut store = Store::open(dir.path()).unwrap();
+        let mut store = Store::open_legacy(dir.path()).unwrap();
         store.save(&p).unwrap();
         // 模拟升级前已经初始化过的产品库，保持 seeded 标志。
         let connection =
@@ -156,7 +156,7 @@ fn existing_database_and_saved_reference_use_corrections_without_rewriting_snaps
             )
             .unwrap();
     }
-    let mut store = Store::open(dir.path()).unwrap();
+    let mut store = Store::open_legacy(dir.path()).unwrap();
     let page = store
         .dispatch("catalog", json!({"kind":"three_d","search":"Gocator 2320"}))
         .unwrap();

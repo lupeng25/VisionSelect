@@ -232,12 +232,13 @@
     font-size: 22px;
   }
   .workspace-intro p,
-  .page-title p {
+  .page-title > div > p {
     display: none;
   }
   .workspace-intro .eyebrow,
   .page-title .eyebrow,
-  .catalog-page .page-title {
+  .catalog-page .page-title > div:first-child,
+  .catalog-page .data-badge {
     display: none;
   }
   .eyebrow {

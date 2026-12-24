@@ -5,7 +5,7 @@ use vision_core::{model::Project, store::Store};
 #[test]
 fn new_install_commits_every_batch_and_does_not_seed_again() {
     let dir = tempfile::tempdir().unwrap();
-    drop(Store::open(dir.path()).unwrap());
+    drop(Store::open_legacy(dir.path()).unwrap());
     let db = Connection::open(dir.path().join("visionselect.sqlite")).unwrap();
     let flags = || {
         db.query_row(
@@ -19,7 +19,7 @@ fn new_install_commits_every_batch_and_does_not_seed_again() {
     let before = db
         .query_row("PRAGMA data_version", [], |r| r.get::<_, i64>(0))
         .unwrap();
-    drop(Store::open(dir.path()).unwrap());
+    drop(Store::open_legacy(dir.path()).unwrap());
     assert_eq!(
         db.query_row("PRAGMA data_version", [], |r| r.get::<_, i64>(0))
             .unwrap(),
@@ -30,7 +30,7 @@ fn new_install_commits_every_batch_and_does_not_seed_again() {
 #[test]
 fn compact_summary_paging_and_literal_search_preserve_legacy_api() {
     let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(dir.path()).unwrap();
+    let mut store = Store::open_legacy(dir.path()).unwrap();
     for i in 0..37 {
         store
             .save(&Project {
@@ -97,7 +97,7 @@ fn compact_summary_paging_and_literal_search_preserve_legacy_api() {
 #[test]
 fn initial_database_is_complete_and_user_changes_survive_reopening() {
     let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(dir.path()).unwrap();
+    let mut store = Store::open_legacy(dir.path()).unwrap();
     let initial = store
         .dispatch("bootstrap", json!({"compact":true}))
         .unwrap();
@@ -129,7 +129,7 @@ fn initial_database_is_complete_and_user_changes_survive_reopening() {
     )
     .unwrap();
     drop(db);
-    drop(Store::open(dir.path()).unwrap());
+    drop(Store::open_legacy(dir.path()).unwrap());
     let db = Connection::open(dir.path().join("visionselect.sqlite")).unwrap();
     assert_eq!(
         db.query_row("SELECT COUNT(*) FROM hardware", [], |row| row
@@ -152,7 +152,7 @@ fn bundled_seed_matches_the_dynamic_catalog_and_never_overwrites_an_existing_dat
     store.save(&project).unwrap();
     drop(store);
     let control = tempfile::tempdir().unwrap();
-    drop(Store::open(control.path()).unwrap());
+    drop(Store::open_legacy(control.path()).unwrap());
     let db = Connection::open(dir.path().join("visionselect.sqlite")).unwrap();
     db.execute(
         "ATTACH DATABASE ?1 AS reference",

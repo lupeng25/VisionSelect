@@ -35,7 +35,7 @@ struct Row {
 }
 static ROWS: LazyLock<HashMap<String, Row>> = LazyLock::new(|| {
     let mut rows = HashMap::new();
-    for row in csv::Reader::from_reader(include_bytes!("../data/profile_specs.csv").as_slice())
+    for row in csv::Reader::from_reader(crate::catalog_pack::legacy_source("profile_specs.csv"))
         .deserialize::<Row>()
     {
         let row = row.expect("线扫原厂规格表格式错误");

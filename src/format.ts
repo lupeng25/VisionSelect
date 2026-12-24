@@ -369,6 +369,7 @@ export const specificationLabels: Record<string, string> = {
   profilePoints: "轮廓点数",
   scanRateMaxHz: "最高轮廓频率 / Hz",
   frameRateHz: "快照帧率 / Hz",
+  catalogRevision: "官方资料版本",
   profileSpecStatus: "线扫几何核实状态",
   profileSpecSource: "线扫规格核对来源",
   profileSpecNote: "量程与视场说明",

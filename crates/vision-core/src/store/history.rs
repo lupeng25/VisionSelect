@@ -55,7 +55,20 @@ impl Store {
     }
     pub(super) fn remove_hardware(&mut self, p: &Value) -> Result<Value> {
         let id = p["id"].as_str().ok_or("缺少设备编号")?;
-        let builtin = catalog::built_in()?.into_iter().find(|h| h.id == id);
+        let builtin = if self.split {
+            self.connection
+                .query_row(
+                    "SELECT document FROM official.devices WHERE id=?1",
+                    [id],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()
+                .map_err(db_error)?
+                .map(|doc| serde_json::from_str(&doc).map_err(db_error))
+                .transpose()?
+        } else {
+            catalog::built_in()?.into_iter().find(|h| h.id == id)
+        };
         if p["confirm"] != true {
             return Ok(json!({"builtin":builtin.is_some()}));
         }
@@ -88,11 +101,16 @@ impl Store {
                 params![batch, id, current, fingerprint(&doc).as_slice()],
             )
             .map_err(db_error)?;
-            upsert(&tx, &h)?;
+            if self.split {
+                tx.execute("DELETE FROM main.hardware WHERE id=?1", [id])
+                    .map_err(db_error)?;
+            } else {
+                upsert(&tx, &h)?;
+            }
         } else {
             tx.execute(RECORD, params![batch, id, current, None::<&[u8]>])
                 .map_err(db_error)?;
-            tx.execute("DELETE FROM hardware WHERE id=?1", [id])
+            tx.execute("DELETE FROM main.hardware WHERE id=?1", [id])
                 .map_err(db_error)?;
         }
         tx.commit().map_err(db_error)?;
@@ -153,14 +171,19 @@ impl Store {
                     }
                     item.validate()?;
                     changed.insert(item.kind);
-                    write_hardware(&tx, &item, &doc)?;
+                    if self.split && item.origin == "内置资料" {
+                        tx.execute("DELETE FROM main.hardware WHERE id=?1", [&id])
+                            .map_err(db_error)?;
+                    } else {
+                        write_hardware(&tx, &item, &doc)?;
+                    }
                 } else {
                     let kind = Kind::ALL
                         .into_iter()
                         .find(|k| id.split_once(':').is_some_and(|(key, _)| key == k.key()))
                         .ok_or("批次硬件分类错误")?;
                     changed.insert(kind);
-                    tx.prepare_cached("DELETE FROM hardware WHERE id=?1")
+                    tx.prepare_cached("DELETE FROM main.hardware WHERE id=?1")
                         .map_err(db_error)?
                         .execute([id])
                         .map_err(db_error)?;
