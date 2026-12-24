@@ -176,6 +176,25 @@ function Details({
               </button>
             </p>
           )}
+          {["profileSpecNote", "encoderLimitNote", "exposureLimitNote"].map(
+            (key) =>
+              data.camera.specs[key] ? (
+                <p key={key}>{String(data.camera.specs[key])}</p>
+              ) : null,
+          )}
+          {[
+            ["encoderLimitSource", "编码器依据"],
+            ["exposureLimitSource", "曝光依据"],
+          ].map(([field, label]) => {
+            const url = scanSource(data.camera, field);
+            return url ? (
+              <p key={field}>
+                <a href={url} target="_blank" rel="noopener noreferrer">
+                  {label} <ArrowUpRight size={13} />
+                </a>
+              </p>
+            ) : null;
+          })}
           {data.camera.specs.accuracyCondition != null && (
             <p>{String(data.camera.specs.accuracyCondition)}</p>
           )}

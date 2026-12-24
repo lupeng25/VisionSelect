@@ -66,6 +66,15 @@ test("全库候选、三机对比、仪器带回与工作台校核", async ({ pa
   await d.getByLabel("搜索轮廓仪").fill("Gocator 2320");
   await d.getByRole("button", { name: "Gocator 2320", exact: true }).click();
   await expect(d.locator(".scan-checks")).toContainText("冲突");
+  await expect(d.getByRole("link", { name: "编码器依据" })).toHaveAttribute(
+    "href",
+    /page=147/,
+  );
+  await expect(d.getByRole("link", { name: "曝光依据" })).toHaveAttribute(
+    "href",
+    /page=792/,
+  );
+  await expect(d.locator("article")).toContainText("300 kHz");
   await d.getByRole("button", { name: "带回计算" }).click();
   await expect(page.locator(".scan-source")).toContainText("Gocator 2320");
   await page.getByRole("button", { name: "带冲突应用" }).click();

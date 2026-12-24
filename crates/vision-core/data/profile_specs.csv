@@ -1,0 +1,196 @@
+manufacturer,model,state,near,reference,far,range,fov_near,fov_reference,fov_far,source,note
+LMI,Gocator 2120,verified,40,,65,25,18,,26,https://lmi3d.com/series/gocator-2100-series/,
+LMI,Gocator 2130,verified,90,,170,80,47,,85,https://lmi3d.com/series/gocator-2100-series/,
+LMI,Gocator 2140,verified,190,,400,210,96,,194,https://lmi3d.com/series/gocator-2100-series/,
+LMI,Gocator 2150,verified,300,,700,400,158,,365,https://lmi3d.com/series/gocator-2100-series/,
+LMI,Gocator 2170,verified,400,,900,500,308,,687,https://lmi3d.com/series/gocator-2100-series/,
+LMI,Gocator 2175,verified,650,,2000,1350,324,,1010,https://lmi3d.com/series/gocator-2100-series/,
+LMI,Gocator 2180,verified,350,,1150,800,390,,1260,https://lmi3d.com/series/gocator-2100-series/,
+LMI,Gocator 2320,verified,40,,65,25,18,,26,https://lmi3d.com/wp-content/uploads/2025/05/DATASHEET_Gocator_2300_US_WEB.pdf#page=2,
+LMI,Gocator 2330,verified,90,,170,80,47,,85,https://lmi3d.com/wp-content/uploads/2025/05/DATASHEET_Gocator_2300_US_WEB.pdf#page=2,
+LMI,Gocator 2340,verified,190,,400,210,96,,194,https://lmi3d.com/wp-content/uploads/2025/05/DATASHEET_Gocator_2300_US_WEB.pdf#page=2,
+LMI,Gocator 2350,verified,300,,700,400,158,,365,https://lmi3d.com/wp-content/uploads/2025/05/DATASHEET_Gocator_2300_US_WEB.pdf#page=2,
+LMI,Gocator 2370,verified,400,,900,500,308,,687,https://lmi3d.com/wp-content/uploads/2025/05/DATASHEET_Gocator_2300_US_WEB.pdf#page=2,
+LMI,Gocator 2375,verified,650,,2000,1350,324,,1010,https://lmi3d.com/wp-content/uploads/2025/05/DATASHEET_Gocator_2300_US_WEB.pdf#page=2,按标准版核对，非道路应用型。
+LMI,Gocator 2380,verified,350,,1150,800,390,,1260,https://lmi3d.com/wp-content/uploads/2025/05/DATASHEET_Gocator_2300_US_WEB.pdf#page=2,
+LMI,Gocator 2390,missing,,,,,,,,,本次原厂系列规格未列该精确型号。
+LMI,Gocator 2410,verified,19,,25,6,10,,10,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1219,
+LMI,Gocator 2420,verified,60,,85,25,27,,32,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1219,
+LMI,Gocator 2430,verified,75,,155,80,47,,85,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1219,
+LMI,Gocator 2440,verified,183,,393,210,96,,194,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1219,
+LMI,Gocator 2450,verified,270,,820,550,145,,425,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1219,
+LMI,Gocator 2490,verified,350,,1875,1525,390,,2000,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1219,
+LMI,Gocator 2510,verified,17,,23,6,13,,14.5,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1237,CD 从外壳最低点起算。按漫反射视场核对，镜面模式需另核。
+LMI,Gocator 2512,verified,17,,23,6,13,,14.5,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1237,CD 从外壳最低点起算。按漫反射视场核对，镜面模式需另核。
+LMI,Gocator 2513,verified,66.5,,72.5,6,10,,10,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1237,CD 从外壳最低点起算。按漫反射视场核对，镜面模式需另核。
+LMI,Gocator 2520,verified,47.5,,72.5,25,25,,32.5,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1237,CD 从外壳最低点起算。按漫反射视场核对，镜面模式需另核。
+LMI,Gocator 2522,verified,17.75,,42.75,25,25,,32.5,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1237,CD 从外壳最低点起算。按漫反射视场核对，镜面模式需另核。
+LMI,Gocator 2525,verified,28,,83,55,40,,68,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1237,CD 从外壳最低点起算。按漫反射视场核对，镜面模式需另核。
+LMI,Gocator 2530,verified,40,,120,80,48,,100,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1237,CD 从外壳最低点起算。按漫反射视场核对，镜面模式需另核。
+LMI,Gocator 2540,verified,152,,447,295,120,,292,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1237,CD 从外壳最低点起算。按漫反射视场核对，镜面模式需另核。
+LMI,Gocator 2550,verified,216,,811,595,154,,518,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1237,CD 从外壳最低点起算。按漫反射视场核对，镜面模式需另核。
+LMI,Gocator 2610,conflict,,,,5,10.2,,10.8,https://lmi3d.com/wp-content/uploads/2025/06/DATASHEET_Gocator_2600_US_WEB.pdf#page=2,手册第 1260 页 CD 为 19.4 mm，系列规格表为 19.5 mm。
+LMI,Gocator 2618,verified,44.5,,56.5,12,20,,23,https://lmi3d.com/wp-content/uploads/2025/06/DATASHEET_Gocator_2600_US_WEB.pdf#page=2,
+LMI,Gocator 2629,verified,110,,155,45,71,,93,https://lmi3d.com/wp-content/uploads/2025/06/DATASHEET_Gocator_2600_US_WEB.pdf#page=2,
+LMI,Gocator 2630,verified,110,,240,130,71,,135,https://lmi3d.com/wp-content/uploads/2025/06/DATASHEET_Gocator_2600_US_WEB.pdf#page=2,
+LMI,Gocator 2640,verified,170,,360,190,105,,198,https://lmi3d.com/wp-content/uploads/2025/06/DATASHEET_Gocator_2600_US_WEB.pdf#page=2,
+LMI,Gocator 2650,verified,330,,805,475,190,,430,https://lmi3d.com/wp-content/uploads/2025/06/DATASHEET_Gocator_2600_US_WEB.pdf#page=2,
+LMI,Gocator 2670,verified,495,,1555,1060,272,,817,https://lmi3d.com/wp-content/uploads/2025/06/DATASHEET_Gocator_2600_US_WEB.pdf#page=2,
+LMI,Gocator 2690,verified,325,,1875,1550,385,,2000,https://lmi3d.com/wp-content/uploads/2025/06/DATASHEET_Gocator_2600_US_WEB.pdf#page=2,
+LMI,Gocator 2715,verified,54,,68,14,,,,https://lmi3d.com/series/gocator-2700-series/,原厂只给出单一视场 16 mm，未分截面。
+LMI,Gocator 2880,verified,350,,1150,800,390,,1260,https://lmi3d.com/wp-content/uploads/2016-08/15159-4.4.4.69_MANUAL_User_Gocator-2100-2300-2880-Series.pdf,
+LMI,Gocator 6310,verified,18.15,,23.65,5.5,13.4,,14.5,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1289,
+LMI,Gocator 6320,verified,57.5,,74.5,17,28,,31,https://em.lmi3d.com/downloads/gocator/6.6/15159-6.6.9.2_MANUAL_User_Gocator_Line_Profile_Sensors_EN-US.pdf#page=1289,
+基恩士,LJ-G015,verified,12.4,15,17.6,5.2,6.5,7,7.5,https://www.keyence.com/products/measure/laser-2d/lj-g/models/lj-g015/,
+基恩士,LJ-G015K,verified,12.7,15,17.3,4.6,6.5,7,7.5,https://www.keyence.com/products/measure/laser-2d/lj-g/models/lj-g015k/,按镜面反射安装。
+基恩士,LJ-G030,verified,20,30,40,20,20,22,25,https://www.keyence.com/products/measure/laser-2d/lj-g/models/lj-g030/,
+基恩士,LJ-G080,verified,57,80,103,46,25,32,39,https://www.keyence.com/products/measure/laser-2d/lj-g/models/lj-g080/,
+基恩士,LJ-G200,verified,152,200,248,96,51,62,73,https://www.keyence.com/products/measure/laser-2d/lj-g/models/lj-g200/,
+基恩士,LJ-V7020,verified,17.4,20,22.6,5.2,6.5,7,7.5,https://www.keyence.co.uk/products/measure/laser-2d/lj-v/models/lj-v7020/,
+基恩士,LJ-V7020K,verified,21.9,24.2,26.5,4.6,6.5,7,7.5,https://www.keyence.co.uk/products/measure/laser-2d/lj-v/models/lj-v7020k/,按镜面反射安装。
+基恩士,LJ-V7060,verified,52,60,68,16,13.5,15,15,https://www.keyence.co.uk/products/measure/laser-2d/lj-v/models/lj-v7060/,
+基恩士,LJ-V7060K,verified,47,54.6,62.2,15.2,8,14,8,https://www.keyence.co.uk/products/measure/laser-2d/lj-v/models/lj-v7060k/,按镜面反射安装。
+基恩士,LJ-V7080,verified,57,80,103,46,25,32,39,https://www.keyence.co.uk/products/measure/laser-2d/lj-v/models/lj-v7080/,
+基恩士,LJ-V7200,verified,152,200,248,96,51,62,73,https://www.keyence.co.uk/products/measure/laser-2d/lj-v/models/lj-v7200/,
+基恩士,LJ-V7300,verified,155,300,445,290,110,180,240,https://www.keyence.co.uk/products/measure/laser-2d/lj-v/models/lj-v7300/,
+基恩士,LJ-X8020,verified,17.8,20,22.2,4.4,7,7.5,8,https://www.keyence.com/products/measure/laser-2d/lj-x8000/models/lj-x8020/,
+基恩士,LJ-X8030,verified,21.5,28,34.5,13,16,16,16,https://www.keyence.com/products/measure/laser-2d/lj-x8000/models/lj-x8030/,
+基恩士,LJ-X8060,verified,56.7,64,71.3,14.6,15,16,16,https://www.keyence.com/products/measure/laser-2d/lj-x8000/models/lj-x8060/,
+基恩士,LJ-X8070,verified,42,50,58,16,33.5,35,36.5,https://www.keyence.com/products/measure/laser-2d/lj-x8000/models/lj-x8070/,
+基恩士,LJ-X8080,verified,52.5,73,93.5,41,30,35,39,https://www.keyence.com/products/measure/laser-2d/lj-x8000/models/lj-x8080/,
+基恩士,LJ-X8100,verified,90,107,124,34,71,74,77,https://www.keyence.com/products/measure/laser-2d/lj-x8000/models/lj-x8100/,
+基恩士,LJ-X8200,verified,211,245,279,68,64,72,80,https://www.keyence.com/products/measure/laser-2d/lj-x8000/models/lj-x8200/,
+基恩士,LJ-X8300,verified,235,288,341,106,134,150,160,https://www.keyence.com/products/measure/laser-2d/lj-x8000/models/lj-x8300/,
+基恩士,LJ-X8400,verified,320,380,440,120,180,210,240,https://www.keyence.com/products/measure/laser-2d/lj-x8000/models/lj-x8400/,采用标准量程 ±60 mm。扩展量程 +95/−220 mm 对应视场 163/210/320 mm，不与标准模式混用。
+基恩士,LJ-X8900,verified,580,980,1380,800,300,510,720,https://www.keyence.com/products/measure/laser-2d/lj-x8000/models/lj-x8900/,
+海康机器人,MIS-DP3003-01P,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+海康机器人,MIS-DP3200-01P,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+海康机器人,MIS-DP3600-10P,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+海康机器人,MIS-DP3850-01P,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+海康机器人,MV-DP2020-01P V2.0,verified,,21.4,,6.8,14,14.3,14.6,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2050-01P V2.0,verified,,47,,6,30.5,31.5,32.5,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2060-01D V2.0,verified,,63.5,,26,26.5,31,35.5,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=28,
+海康机器人,MV-DP2060-01P V2.0,verified,,64,,26,27,31.5,36,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2061-01P V2.0,verified,,60.2,,10.4,44.4,46.6,48.8,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2062-01P V2.0,verified,,61.5,,11,18,19,20,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2080-01P V2.0,verified,,80.2,,15.2,60,62.9,65.8,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2120-01D V2.0,verified,,117,,80,57,74.2,91.4,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=28,
+海康机器人,MV-DP2120-01P V2.0,verified,,120,,80,58,76.5,95,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2120-03P V2.0,verified,,120,,80,58,76.5,95,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2140-01P V2.0,verified,,141,,26,91,97.5,104,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2240-01P V2.0,verified,,245,,200,100,150,200,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2240-03P V2.0,verified,,245,,200,100,150,200,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2300-01P V2.0,verified,,300,,210,130,183,236,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2300-03P V2.0,verified,,300,,210,130,183,236,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2470-01P V2.0,verified,,565,,670,142,315,488,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2470-03P V2.0,verified,,565,,670,142,315,488,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2580-01P V2.0,verified,,585,,580,174,328,482,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP2580-03P V2.0,verified,,585,,580,174,328,482,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=16,
+海康机器人,MV-DP290-05H,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+海康机器人,MV-DP2900-03P V2.0,verified,,925,,910,250,485,720,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=17,
+海康机器人,MV-DP2915-05H,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+海康机器人,MV-DP2920-05H,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+海康机器人,MV-DP3020-01P V2.0,verified,,21.4,,6.8,14,14.3,14.6,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3023-01P V2.0,verified,,23.3,,7.8,14.5,16,17.5,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3050-01H,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+海康机器人,MV-DP3050-01P V2.0,verified,,47,,6,30.5,31.5,32.5,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3060-01D V2.0,verified,,63.5,,26,26.5,31,35.5,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=28,
+海康机器人,MV-DP3060-01H,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+海康机器人,MV-DP3060-01P V2.0,verified,,62,,27,30,35,40,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3060-03P V2.0,verified,,62,,27,30,35,40,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3061-01P V2.0,verified,,60.2,,10.4,44.4,46.6,48.8,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3062-01D V2.0,verified,,61.5,,11,16.6,17.8,19,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=28,
+海康机器人,MV-DP3062-01P V2.0,verified,,61.5,,11,18,19,20,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3080-01P V2.0,verified,,80.2,,15.2,60,62.9,65.8,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3100-01H,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+海康机器人,MV-DP3120-01D V2.0,verified,,117,,80,57,74.2,91.4,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=28,
+海康机器人,MV-DP3120-01P V2.0,verified,,126,,86,65,85,105,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3120-03P V2.0,verified,,126,,86,65,85,105,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3140-01P V2.0,verified,,141,,26,91,97.5,104,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3240-01P V2.0,verified,,245,,200,100,150,200,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3240-03P V2.0,verified,,245,,200,100,150,200,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3300-01P V2.0,verified,,300,,210,130,183,236,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3300-03P V2.0,verified,,300,,210,130,183,236,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3470-01P V2.0,verified,,565,,670,142,315,488,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3470-03P V2.0,verified,,565,,670,142,315,488,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3580-01P V2.0,verified,,585,,580,174,328,482,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3580-03P V2.0,verified,,585,,580,174,328,482,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP3900-03P V2.0,verified,,947.5,,905,270,495,720,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=21,
+海康机器人,MV-DP4020-01P,verified,,22.6,,5.2,13.5,14,14.5,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=26,
+海康机器人,MV-DP4060-00H,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+海康机器人,MV-DP4060-01P,verified,,60,,21,28,32,36,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=26,
+海康机器人,MV-DP4090-01P,verified,,94,,42,44,51.5,59,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=26,
+海康机器人,MV-DP4120-00H,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+海康机器人,MV-DP4180-01P,verified,,175,,100,75,100,125,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=26,
+海康机器人,MV-DP4180-03P,verified,,175,,100,75,100,125,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=26,
+海康机器人,MV-DP4430-01P,verified,,430,,340,153,241,329,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=26,
+海康机器人,MV-DP4430-03P,verified,,430,,340,153,241,329,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=26,
+海康机器人,MV-DP4940-03P,verified,,940,,900,280,515,750,https://www.hikrobotics.com/en2/source/vision/video/2026/9/24/3D_Brochure_EN_2026Q3-V1_READ_Final_24_Sep_2026.pdf#page=26,
+深视智能,SR2140,missing,,,,,,,,,原链接未提供同型号规格。
+深视智能,SR3020,missing,,,,,,,,,原链接未提供同型号规格。
+深视智能,SR3060,missing,,,,,,,,,原链接未提供同型号规格。
+深视智能,SR3060K,missing,,,,,,,,,原链接未提供同型号规格。
+深视智能,SR3062,missing,,,,,,,,,原链接未提供同型号规格。
+深视智能,SR5100,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+深视智能,SR5220,verified,,350,,340,440,565,640,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr5000/112,
+深视智能,SR5320,conflict,,500,,512,360,470,640,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr5000/111,中文页 Z 量程 512 mm，英文页 510 mm。
+深视智能,SR5540,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+深视智能,SR7020,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+深视智能,SR7040,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+深视智能,SR7050,verified,,50,,8.8,27.5,28.5,29,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr7000/110,
+深视智能,SR7060,verified,,60,,18,40,44,47.5,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr7000/109,
+深视智能,SR7060D,verified,,57,,10.5,26,28,29,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr7000/108,
+深视智能,SR7080,verified,,80,,24,57.5,60,68,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr7000/107,
+深视智能,SR7140,verified,,140,,47,81,93,105,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr7000/106,
+深视智能,SR71600,conflict,,1070,,1470,750,1220,2000,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr7000/103,中文表为 1070 mm、量程 1470 mm、视场 750/1220/2000 mm。英文页量程 1500 mm，版本待核。
+深视智能,SR7240,verified,,240,,80,133,147,173,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr7000/105,
+深视智能,SR7400,verified,,400,,200,185,220,285,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr7000/104,
+深视智能,SR8011A,conflict,,19,,3.3,7.5,8,8.5,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr8000/398,中文页摘要的线宽单位与规格表不一致，请核对版本。
+深视智能,SR8020,verified,,23,,5.2,13,14.5,16,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr8000/113,
+深视智能,SR8060,verified,,60,,18,26,31,36,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr8000/114,
+深视智能,SR8060H,verified,,69,,6,13,13,13,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr8000/115,
+深视智能,SR8060K,verified,,60,,7.5,28,28,28,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr8000/116,
+深视智能,SR8062,verified,,60,,8.5,16,17,17.6,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr8000/117,
+深视智能,SR9040,verified,,40,,6.6,16.2,17,18,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr9000/118,
+深视智能,SR9041,conflict,,42,,7.8,18,19,20,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr9000/119,中文页 Z 量程 7.8 mm，英文页 8.2 mm。
+深视智能,SR9060,verified,,60,,24,36,39,42,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr9000/120,
+深视智能,SR9061,verified,,60,,14.5,25,27,30,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr9000/121,
+深视智能,SR9080,verified,,80,,35,48,52,59,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr9000/122,
+深视智能,SR9160,verified,,160,,90,84,99,120,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr9000/123,
+深视智能,SR9520,verified,,18,,3.3,8.2,8.5,8.8,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sr-series/sr9000/376,
+深视智能,SRI1600,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+深视智能,SRI2400,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+深视智能,SRI3020,missing,,,,,,,,,原链接未提供同型号规格。
+深视智能,SRI3060,missing,,,,,,,,,原链接未提供同型号规格。
+深视智能,SRI3200,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+深视智能,SRI5340R-P,conflict,,350,,410,355,580,825,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri5000/384,近端视场中文页标题 365 mm，规格表与英文页 355 mm。
+深视智能,SRI6060,verified,,60,,15,28,31,35,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri6000/407,
+深视智能,SRI6100,verified,,95,,29,43,48,54,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri6000/408,
+深视智能,SRI6180,verified,,175,,76,67,83,100,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri6000/409,
+深视智能,SRI6300,verified,,305,,141,116,140,175,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri6000/410,
+深视智能,SRI6480,verified,,480,,375,155,210,315,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri6000/411,
+深视智能,SRI7050,verified,42.5,50,58.5,16,26,28,30,https://www.sincevision.com/upload/download/SRI7050_EN.pdf#page=1,远端视场可能需增大轮廓间隔，请核对输出模式。
+深视智能,SRI7060,verified,,60,,33,34,40,49,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri7000/125,
+深视智能,SRI7080,verified,62,80,104.5,42.5,51,58,69,https://www.sincevision.com/upload/download/SRI7080_EN.pdf#page=1,远端视场可能需增大轮廓间隔，请核对输出模式。
+深视智能,SRI7120R,verified,,120,,27,41,46,53,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri7000/391,
+深视智能,SRI7140,verified,106,140,194,88,70,86,110,https://www.sincevision.com/upload/download/SRI7140_EN.pdf#page=1,远端视场可能需增大轮廓间隔，请核对输出模式。
+深视智能,SRI71600,verified,,1070,,1530,745,1120,2250,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri7000/133,
+深视智能,SRI7240,verified,181,240,334,153,115,142,185,https://www.sincevision.com/upload/download/SRI7240_EN.pdf#page=1,远端视场可能需增大轮廓间隔，请核对输出模式。
+深视智能,SRI72800,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+深视智能,SRI7300,verified,,270,,347,225,320,540,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri7000/129,
+深视智能,SRI7350,verified,,350,,460,270,390,680,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri7000/393,
+深视智能,SRI7400,conflict,,400,,420,160,220,358,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri7000/130,中文页标题为 146–300 mm，表格为 160/220/358 mm、量程 420 mm。英文页为量程 339 mm，版本待核。
+深视智能,SRI7400R,verified,,140,,88,70,86,110,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri7000/401,
+深视智能,SRI7700,verified,,700,,380,385,470,565,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri7000/131,
+深视智能,SRI7900,verified,,833,,710,320,435,670,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri7000/132,
+深视智能,SRI8020,verified,,23,,5.2,13,14.5,16,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri8000/134,
+深视智能,SRI8059,verified,,59,,11.5,15,16,17,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri8000/135,
+深视智能,SRI8060,verified,52,60,70,18,26,31,36,https://www.sincevision.com/upload/download/SRI8060_EN.pdf#page=1,远端视场可能需增大轮廓间隔，请核对输出模式。
+深视智能,SRI8060K,verified,,60,,18,27.5,26.5,25,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri8000/137,
+深视智能,SRI8062,missing,,,,,,,,,未找到可逐项复核的同型号完整原厂规格。
+深视智能,SRI8080,verified,60,80,107.5,47.5,49,58,69,https://www.sincevision.com/news/press-center/sincevision-expands-sri8000-series-3d-laser-profilers,远端视场可能需增大轮廓间隔，请核对输出模式。
+深视智能,SRI8082,verified,63,80,103,40,80,92,105,https://www.sincevision.com/news/press-center/sincevision-expands-sri8000-series-3d-laser-profilers,远端视场可能需增大轮廓间隔，请核对输出模式。
+深视智能,SRI8120,verified,89,118,157,68,73,84,100,https://www.sincevision.com/upload/download/SRI8120_EN.pdf#page=1,远端视场可能需增大轮廓间隔，请核对输出模式。
+深视智能,SRI8140,verified,102,140,202,100,68.5,86,113,https://www.sincevision.com/news/press-center/sincevision-expands-sri8000-series-3d-laser-profilers,远端视场可能需增大轮廓间隔，请核对输出模式。
+深视智能,SRI8240,verified,178,240,350,172,111,142,188,https://www.sincevision.com/news/press-center/sincevision-expands-sri8000-series-3d-laser-profilers,远端视场可能需增大轮廓间隔，请核对输出模式。
+深视智能,SRI9022,verified,,19,,5.2,12.1,12.8,13.4,https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri9000/386,

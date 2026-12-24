@@ -2,6 +2,9 @@ use crate::model::{Hardware, Kind};
 use serde_json::json;
 use std::{borrow::Cow, collections::HashMap, sync::LazyLock};
 
+#[path = "profile_specs.rs"]
+mod profile_specs;
+
 const GOCATOR_SOURCE: &str =
     "https://lmi3d.com/wp-content/uploads/2025/05/DATASHEET_Gocator_2300_US_WEB.pdf";
 const GOCATOR_LASER_SOURCE: &str = "https://am.lmi3d.com/manuals/gopxl/gopxl-1.1/LMILaserLineProfiler/Content/Specs/G2/Gocator2300Series/Gocator2300Series.htm?TocPath=Specifications%7CSensors%7CGocator+2300+Series%7C_____0";
@@ -164,7 +167,9 @@ pub fn apply(item: &mut Hardware) -> bool {
         Kind::ThreeD => correct_gocator(item) || correct_sincevision(item),
         Kind::Light => correct_light(item),
     };
-    correct_provenance(item) || corrected
+    let provenance = correct_provenance(item);
+    let profile = item.kind == Kind::ThreeD && profile_specs::apply(item);
+    provenance || corrected || profile
 }
 
 fn correct_provenance(item: &mut Hardware) -> bool {
@@ -668,7 +673,9 @@ fn correct_sincevision(item: &mut Hardware) -> bool {
             }
             item.specs.insert(
                 "specConflictNote".into(),
-                json!("库内几何与当前原厂规格不符；原厂页头 X 视场 750–2000 mm，而规格表为 700/1100/2500 mm。暂不使用相关几何值计算，待原厂规格书或版本答复。"),
+                json!(
+                    "原厂中英文资料的量程与视场存在差异，暂不使用相关几何值计算，请确认规格版本。"
+                ),
             );
             item.specs
                 .insert("specConflictSource".into(), json!(item.text("sourceUrl")));
@@ -697,24 +704,6 @@ fn correct_sincevision(item: &mut Hardware) -> bool {
             item.specs.insert(
                 "dataCorrection".into(),
                 json!({"id":"sincevision-sri5340r-20260928","original":original}),
-            );
-            true
-        }
-        "SRI71600"
-            if item.text("sourceUrl")
-                == "https://www.cnsszn.com/industrial-sensors/3d-laser-profiler/sri-series/sri7000/133"
-                && item.number("zMeasurementRangeMm") == Some(1530.) =>
-        {
-            let original = item.specs.insert("zMeasurementRangeMm".into(), json!(1470));
-            item.specs.insert(
-                "dataCorrectionNote".into(),
-                json!("原厂逐型号页 Z 高度为 1470 mm；旧值 1530 mm 已修正。"),
-            );
-            item.specs
-                .insert("dataCorrectionSource".into(), json!(item.text("sourceUrl")));
-            item.specs.insert(
-                "dataCorrection".into(),
-                json!({"id":"sincevision-sri71600-20260928","originalZMeasurementRangeMm":original}),
             );
             true
         }

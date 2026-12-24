@@ -191,8 +191,15 @@ export const num = (v: number | null | undefined, d = 3) =>
     : Math.abs(v) > 0 && Math.abs(v) < 10 ** -d
       ? v.toExponential(2)
       : String(+v.toFixed(d));
-export function scanSource(camera: Pick<Hardware, "specs">) {
-  const link = String(camera.specs.sourceUrl ?? camera.specs.source_url ?? "");
+export function scanSource(camera: Pick<Hardware, "specs">, field?: string) {
+  const link = String(
+    field
+      ? (camera.specs[field] ?? "")
+      : (camera.specs.profileSpecSource ??
+          camera.specs.sourceUrl ??
+          camera.specs.source_url ??
+          ""),
+  );
   try {
     const url = new URL(link);
     return ["https:", "http:"].includes(url.protocol) ? url.href : null;

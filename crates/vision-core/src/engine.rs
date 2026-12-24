@@ -101,7 +101,15 @@ pub fn evaluate(project: &Project) -> Result<Evaluation> {
 }
 fn source_warning(e: &mut Evaluation, item: &Hardware) {
     let status = item.text("source_status");
-    if status.contains("指向其他型号") {
+    let profile = item.text("profileSpecStatus");
+    if status.contains("指向其他型号")
+        || matches!(profile.as_str(), "完整几何待核" | "几何规格待确认")
+    {
+        let status = if status.contains("指向其他型号") {
+            status
+        } else {
+            item.text("profileSpecNote")
+        };
         push(
             e,
             &format!("source_{}", item.kind.key()),
@@ -585,7 +593,10 @@ fn scanning(project: &Project, e: &mut Evaluation) {
                 Some(distance),
                 None,
                 "mm",
-                &format!("公开安装范围 {min}–{max} mm。"),
+                &format!(
+                    "公开安装范围 {min}–{max} mm。{}",
+                    camera.text("profileSpecNote")
+                ),
             ),
             _ => push(
                 e,
@@ -740,7 +751,10 @@ fn scanning(project: &Project, e: &mut Evaluation) {
             max
         },
         "μs",
-        "按厂家最短和最长曝光校验。任一已知边界被违反即判冲突。缺少上下限时可通过三维参数表补录。",
+        &format!(
+            "按厂家最短和最长曝光校验。任一已知边界被违反即判冲突。缺少上下限时可通过三维参数表补录。{}",
+            camera.text("exposureLimitNote")
+        ),
     );
     if p.trigger != "free" {
         let key = if p.trigger == "encoder" {
@@ -772,7 +786,10 @@ fn scanning(project: &Project, e: &mut Evaluation) {
             camera.number("encoderRateMaxHz"),
             true,
             "Hz",
-            "编码器脉冲频率与轮廓频率是不同约束。",
+            &format!(
+                "编码器脉冲频率与轮廓频率是不同约束。{}",
+                camera.text("encoderLimitNote")
+            ),
         );
         bound(
             e,

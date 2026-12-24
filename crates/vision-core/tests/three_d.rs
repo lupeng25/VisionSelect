@@ -123,7 +123,7 @@ fn correction_preserves_custom_records_and_only_changes_verified_builtin_models(
         .iter()
         .filter(|raw| fixed.iter().find(|h| h.id == raw.id).unwrap() != *raw)
         .count();
-    assert_eq!(changed, 140); // 8 条 LMI、69 条海康及 63 条深视的校正或来源提示。
+    assert_eq!(changed, 204); // 旧版原始目录内发生过校正或补充资料的设备。
     let unknown = fixed.iter().find(|h| h.model == "Gocator 2390").unwrap();
     assert_eq!(unknown.number("wavelengthNm"), None);
     assert!(unknown.text("lightSource").is_empty());
@@ -344,7 +344,7 @@ fn sincevision_model_pages_correct_confirmed_fields_and_quarantine_conflicts() {
     );
 
     let range = find("SRI71600");
-    assert_eq!(range.number("zMeasurementRangeMm"), Some(1470.));
+    assert_eq!(range.number("zMeasurementRangeMm"), Some(1530.));
 
     let conflict = find("SR71600");
     for field in [
@@ -376,4 +376,105 @@ fn sincevision_model_pages_correct_confirmed_fields_and_quarantine_conflicts() {
     user.origin = "用户导入".into();
     assert!(!catalog_corrections::apply(&mut user));
     assert_eq!(user.number("zMeasurementRangeMm"), Some(7.5));
+}
+
+#[test]
+fn official_profile_data_matches_exact_models_and_preserves_conditional_limits() {
+    let items = catalog::built_in().unwrap();
+    let profiles = items
+        .iter()
+        .filter(|h| vision_core::scan::eligible(h))
+        .collect::<Vec<_>>();
+    let get = |name: &str| *profiles.iter().find(|h| h.model == name).unwrap();
+    let mut n = 0;
+    let mut rows = csv::Reader::from_reader(include_bytes!("../data/profile_specs.csv").as_slice());
+    for row in rows.records() {
+        let row = row.unwrap();
+        let h = get(&row[1]);
+        assert_eq!(h.manufacturer, row[0].to_string());
+        assert_eq!(h.text("profileSpecSource"), &row[10], "{}", h.model);
+        assert_eq!(*h, *catalog_corrections::corrected(h), "{}", h.model);
+        if &row[2] == "verified" {
+            for (j, key) in [
+                "workingDistanceMinMm",
+                "referenceDistanceMm",
+                "workingDistanceMaxMm",
+                "zMeasurementRangeMm",
+                "xFovNearMm",
+                "xFovReferenceMm",
+                "xFovFarMm",
+            ]
+            .iter()
+            .enumerate()
+            {
+                assert_eq!(
+                    h.number(key),
+                    row[j + 3].parse::<f64>().ok(),
+                    "{} {key}",
+                    h.model
+                );
+            }
+        }
+        if let (Some(lo), Some(hi)) = (
+            h.number("workingDistanceMinMm"),
+            h.number("workingDistanceMaxMm"),
+        ) {
+            near(h.number("zMeasurementRangeMm"), hi - lo);
+            n += 1;
+        }
+    }
+    assert_eq!(profiles.len(), 195);
+    assert_eq!(n, 72);
+    for (status, count) in [
+        ("已核对公开几何项", 159),
+        ("几何规格待确认", 7),
+        ("完整几何待核", 29),
+    ] {
+        assert_eq!(
+            profiles
+                .iter()
+                .filter(|h| h.text("profileSpecStatus") == status)
+                .count(),
+            count
+        );
+    }
+    assert_eq!(get("SR9041").number("zMeasurementRangeMm"), None);
+    assert_eq!(get("SRI7400").number("xFovReferenceMm"), None);
+    assert_eq!(get("SRI5340R-P").number("xFovNearMm"), None);
+    assert_eq!(get("Gocator 2610").number("workingDistanceMinMm"), None);
+    assert_eq!(get("Gocator 6310").number("xFovReferenceMm"), None);
+    assert_eq!(get("Gocator 2390").number("encoderDirectMaxHz"), None);
+    assert_eq!(
+        profiles
+            .iter()
+            .filter(|h| !h.text("encoderLimitNote").is_empty())
+            .count(),
+        58
+    );
+    let keyence = get("LJ-X8400");
+    near(keyence.number("workingDistanceMinMm"), 320.);
+    near(keyence.number("workingDistanceMaxMm"), 440.);
+    assert!(keyence.text("encoderLimitNote").contains("LJ-X8000A"));
+    near(get("MV-DP2020-01P V2.0").number("zMeasurementRangeMm"), 6.8);
+    near(get("MV-DP2120-03P V2.0").number("zMeasurementRangeMm"), 80.);
+    let mut p = project();
+    p.hardware[3] = Some(get("SRI7080").clone());
+    for (wd, width) in [(62., 51.), (80., 58.), (104.5, 69.)] {
+        p.parameters.scan_distance = Some(wd);
+        near(
+            check(&engine::evaluate(&p).unwrap(), "scan_fov").actual,
+            width,
+        );
+    }
+    p.hardware[3] = Some(get("Gocator 2525").clone());
+    p.parameters.trigger = "encoder".into();
+    let e = engine::evaluate(&p).unwrap();
+    assert_eq!(check(&e, "encoder_rate").status, Status::Unknown);
+    assert!(check(&e, "encoder_rate").detail.contains("300 kHz"));
+    assert_eq!(check(&e, "exposure_range").status, Status::Unknown);
+    assert!(check(&e, "exposure_range").detail.contains("Exposure.min"));
+    let mut custom = original("LJ-X8400");
+    custom.origin = "用户导入".into();
+    assert!(!catalog_corrections::apply(&mut custom));
+    near(custom.number("zMeasurementRangeMm"), 315.);
 }
